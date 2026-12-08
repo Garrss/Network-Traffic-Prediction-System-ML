@@ -1,22 +1,22 @@
 # Network-Traffic-Prediction-System-ML
 
-Proyek tesis untuk memprediksi volume trafik setiap institusi satu jam ke depan menggunakan CESNET-TimeSeries24 dan mengevaluasi alokasi bandwidth melalui simulasi.
+This thesis project uses CESNET-TimeSeries24 to forecast traffic volume one hour ahead for each institution and evaluates bandwidth allocation through simulation.
 
-## Struktur proyek
+## Project structure
 
-| Folder | Isi | Pengelolaan di Git |
+| Directory | Contents | Git tracking |
 | --- | --- | --- |
-| `notebooks/` | Notebook bernomor sesuai urutan eksperimen, dimulai dari [pemuatan data](notebooks/01_load_data.ipynb) | Dilacak |
-| `Dataset/` | Arsip asli CESNET dan CSV pendukung | Lokal |
-| `Extracted/` | Deret waktu dan metadata hasil ekstraksi | Lokal |
-| `data/processed/` | Data siap latih, fitur, dan pembagian waktu | Hanya struktur folder |
-| `src/` | Kode Python bersama untuk eksperimen dan simulasi | Dilacak |
-| `models/` | Model terlatih dan transformasi fitur | Hanya struktur folder |
-| `reports/figures/` | Grafik terpilih untuk laporan tesis | Dilacak |
-| `reports/tables/` | Tabel evaluasi model dan simulasi | Dilacak |
+| `notebooks/` | Numbered experiment notebooks, starting with [data loading](notebooks/01_load_data.ipynb) | Tracked |
+| `Dataset/` | Original CESNET archives and supporting CSV files | Local only |
+| `Extracted/` | Extracted time series and metadata | Local only |
+| `data/processed/` | Prepared datasets, features, and chronological splits | Directory structure only |
+| `src/` | Python code shared across experiments and simulations | Tracked |
+| `models/` | Trained models and feature transformations | Directory structure only |
+| `reports/figures/` | Selected figures for the thesis | Tracked |
+| `reports/tables/` | Model evaluation and simulation results | Tracked |
 
-## Menjalankan tahap pertama
+## Run the data loading notebook
 
-Letakkan arsip sumber dan CSV pendukung di folder lokal `Dataset/` pada akar proyek. Konfigurasi institusi per jam menggunakan `institutions.tar.gz` dan `times.tar.gz`. Metadata relasi tersedia di `ids_relationship.csv` dan kalender di `weekends_and_holidays.csv`.
+Place the source archives and supporting CSV files in the local `Dataset/` directory at the project root. The hourly institution configuration uses `institutions.tar.gz` and `times.tar.gz`. The file `ids_relationship.csv` maps identifiers across aggregation levels, and `weekends_and_holidays.csv` contains the calendar.
 
-Jalankan notebook pertama dengan direktori kerja kernel di akar proyek atau di `notebooks/`. Hasil ekstraksi disimpan di `Extracted/`. File `.gitkeep` mempertahankan struktur folder kosong saat repositori diklon.
+Run the first notebook with the kernel working directory set to the project root or `notebooks/`. The notebook extracts the data into `Extracted/`. Each `.gitkeep` file preserves an otherwise empty directory when the repository is cloned.
