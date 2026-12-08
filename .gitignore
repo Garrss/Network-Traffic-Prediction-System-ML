@@ -1,3 +1,12 @@
 Dataset/
 Extracted/
 *.tar.gz
+
+/data/processed/*
+!/data/processed/.gitkeep
+/models/*
+!/models/.gitkeep
+
+.ipynb_checkpoints/
+__pycache__/
+.venv/
