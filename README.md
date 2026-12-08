@@ -29,7 +29,7 @@ The notebooks were run with Python 3.13.15. From the project root, install the [
 python -m pip install -r requirements.txt
 ```
 
-Use the institution archives and support files from [CESNET-TimeSeries24](https://zenodo.org/records/13382427). This project analyzes secondary, hourly flow aggregates supplied by CESNET. The protocol fields describe aggregate TCP/UDP traffic composition. The thesis assignment specifies collection from a campus or enterprise network; document the supervisor's decision on using secondary data in the methodology.
+Use the institution archives and support files from [CESNET-TimeSeries24](https://zenodo.org/records/13382427). This project analyzes secondary, hourly flow aggregates supplied by CESNET. The protocol fields describe aggregate TCP/UDP traffic composition. The thesis supervisor approved the use of publicly available datasets for this project.
 
 | Stage | Notebook | Result |
 | --- | --- | --- |
