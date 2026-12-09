@@ -1,0 +1,3 @@
+model,training_rows,validation_rows,fit_seconds,batch_predict_seconds
+xgb_temporal,1316064,280473,14.186143500031903,0.417824300006032
+xgb_temporal_context,1316064,280473,16.218654799973592,0.36899619991891086

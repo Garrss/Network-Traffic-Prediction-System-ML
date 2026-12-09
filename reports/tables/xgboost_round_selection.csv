@@ -1,0 +1,5 @@
+model,rounds,internal_mae_gb
+xgb_temporal,100,0.5768494151299092
+xgb_temporal,250,0.5709545649330231
+xgb_temporal_context,100,0.5607205767831626
+xgb_temporal_context,250,0.5540009720297899
