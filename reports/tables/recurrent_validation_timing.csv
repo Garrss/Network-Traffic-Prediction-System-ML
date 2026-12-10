@@ -1,0 +1,3 @@
+model,epochs,parameters,training_rows,validation_rows,fit_seconds,batch_predict_seconds,device
+lstm,6,4513,1295311,276968,112.68507410003804,1.0658807000145316,cpu
+gru,6,3393,1295311,276968,190.63379270001315,2.2728133001364768,cpu

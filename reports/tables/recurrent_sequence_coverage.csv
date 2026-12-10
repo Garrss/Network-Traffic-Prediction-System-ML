@@ -1,0 +1,3 @@
+split,available_targets,available_institutions,eligible_targets,eligible_institutions,excluded_targets,coverage_pct
+train,1316064,283,1295311,283,20753,98.42310100420649
+validation,280473,280,276968,279,3505,98.75032534325942
