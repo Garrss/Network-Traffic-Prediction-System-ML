@@ -1,0 +1,4 @@
+model,epochs_evaluated,selected_epoch,parameters,training_rows,validation_rows,fit_seconds,batch_predict_seconds,device
+lstm_a_volume,20,20,4513,1295311,276968,628.2567435998935,1.3781139000784606,cpu
+lstm_b_calendar,20,20,4519,1295311,276968,578.8314386000857,1.2553364001214504,cpu
+lstm_c_calendar_context,20,19,4525,1295311,276968,427.93292169994675,1.2778121998999268,cpu
