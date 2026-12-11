@@ -1,0 +1,2 @@
+available_targets,shared_targets,excluded_targets,shared_coverage_pct,available_institutions,shared_institutions,first_shared_target_utc,last_shared_target_utc,busy_targets,busy_pct_of_shared,busy_institutions
+280826,278610,2216,99.21089927570809,280,279,2024-06-02 22:00:00+00:00,2024-07-14 21:00:00+00:00,10587,3.7999353935608915,267
