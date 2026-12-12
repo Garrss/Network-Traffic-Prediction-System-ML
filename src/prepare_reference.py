@@ -71,6 +71,46 @@ def score_on_shared_targets(reference, predictions):
     }).rename_axis("forecast")
 
 
+def baseline_relative_metrics(reference, forecasts):
+    """Compute Stage 4 percentage errors and institution-scaled MAE."""
+    training = pd.read_parquet(
+        PROCESSED / "institutions_hourly_prepared.parquet",
+        columns=[*KEY, "time", "n_bytes", "target_n_bytes"],
+        filters=[("split", "==", "train")],
+    )
+    if not (training["target_time"] - training["time"]).eq(pd.Timedelta(hours=1)).all():
+        raise ValueError("Training targets must have exact previous-hour observations")
+    if training.empty or training["target_time"].max() >= reference["target_time"].min():
+        raise ValueError("Expected training targets strictly before validation")
+
+    train_actual = training["target_n_bytes"].astype("float64")
+    naive_errors = (train_actual - training["n_bytes"].astype("float64")).abs()
+    scale = naive_errors.groupby(training["id_institution"]).mean()
+    thresholds = training.groupby("id_institution")["target_n_bytes"].quantile(0.95)
+
+    shared = forecasts.dropna()
+    actual = reference.set_index(KEY).loc[shared.index, "target_n_bytes"]
+    errors = shared.astype("float64").sub(actual, axis=0)
+    absolute_errors = errors.abs()
+    institution_mae = absolute_errors.groupby(level="id_institution").mean()
+    scale = scale.reindex(institution_mae.index)
+    mase = institution_mae.div(scale.where(scale.gt(0)), axis=0)
+
+    target_thresholds = actual.index.get_level_values("id_institution").map(thresholds)
+    busy = actual.ge(target_thresholds)
+    total = float(actual.sum())
+    busy_total = float(actual.loc[busy].sum())
+    metrics = pd.DataFrame(index=shared.columns)
+    metrics["wape_pct"] = 100 * absolute_errors.sum() / total if total > 0 else np.nan
+    metrics["forecast_bias_pct"] = 100 * errors.sum() / total if total > 0 else np.nan
+    metrics["busy_bias_pct"] = 100 * errors.loc[busy].sum() / busy_total if busy_total > 0 else np.nan
+    metrics["median_institution_mase"] = mase.median()
+    metrics["mase_excluded_institutions"] = mase.isna().sum()
+    metrics.attrs["busy_targets"] = int(busy.sum())
+    metrics.attrs["targets_without_threshold"] = int(target_thresholds.isna().sum())
+    return metrics
+
+
 def build_validation_reference():
     targets = pd.read_parquet(
         PROCESSED / "institutions_hourly_prepared.parquet",
@@ -101,13 +141,19 @@ def export_eda_figures():
     notebook = json.loads((ROOT / "notebooks" / "03_eda.ipynb").read_text(encoding="utf-8"))
     figures = ROOT / "reports" / "figures"
     figures.mkdir(parents=True, exist_ok=True)
-    for cell_id in ("distribution-plots", "calendar-profiles", "traffic-timeline"):
+    figure_names = {
+        "distribution-plots": "distribution-plots",
+        "calendar-profiles": "calendar-profiles",
+        "traffic-timeline": "traffic-timeline",
+        "df222e0d": "weekly-relative-traffic",
+    }
+    for cell_id, figure_name in figure_names.items():
         cell = next(cell for cell in notebook["cells"] if cell["id"] == cell_id)
         images = [out["data"]["image/png"] for out in cell["outputs"]
                   if "image/png" in out.get("data", {})]
         if len(images) != 1:
             raise ValueError(f"Expected one saved figure in {cell_id}")
-        (figures / f"{cell_id}.png").write_bytes(base64.b64decode(images[0]))
+        (figures / f"{figure_name}.png").write_bytes(base64.b64decode(images[0]))
 
 
 def main():
@@ -119,6 +165,7 @@ def main():
         raise ValueError("Calendar join changed validation keys")
     forecasts = reference.set_index(KEY)[list(LAGS)]
     scores = score_on_shared_targets(reference, forecasts)
+    scores = scores.join(baseline_relative_metrics(reference, forecasts))
     coverage = forecasts.count().rename("available_targets").to_frame()
     coverage["missing_targets"] = len(reference) - coverage["available_targets"]
     scores = coverage.join(scores).rename_axis("baseline")
