@@ -1,0 +1,26 @@
+feature,model,mean_gain,split_count,feature_group
+bytes_lag_1h,xgb_temporal_context_scene,1280381.875,779,temporal
+n_packets_lag_1h,xgb_temporal_context_scene,475777.71875,591,network context
+bytes_mean_3h,xgb_temporal_context_scene,191834.453125,330,scene
+bytes_lag_2h,xgb_temporal_context_scene,49297.4609375,517,scene
+bytes_mean_24h,xgb_temporal_context_scene,25911.986328125,720,temporal
+bytes_std_24h,xgb_temporal_context_scene,20662.037109375,400,temporal
+lag1_to_mean24,xgb_temporal_context_scene,20117.345703125,1545,scene
+bytes_lag_24h,xgb_temporal_context_scene,18573.1328125,946,temporal
+bytes_lag_168h,xgb_temporal_context_scene,12027.82421875,1124,temporal
+weekday_sin,xgb_temporal_context_scene,11862.3447265625,435,temporal
+n_flows_lag_1h,xgb_temporal_context_scene,8858.900390625,616,network context
+dir_ratio_packets_lag_1h,xgb_temporal_context_scene,8775.0107421875,519,network context
+dir_ratio_bytes_lag_1h,xgb_temporal_context_scene,8333.2568359375,533,network context
+hour_cos,xgb_temporal_context_scene,7754.26611328125,1051,temporal
+bytes_lag_3h,xgb_temporal_context_scene,7543.7744140625,356,scene
+tcp_udp_ratio_bytes_lag_1h,xgb_temporal_context_scene,7275.7509765625,628,network context
+bytes_mean_6h,xgb_temporal_context_scene,6342.92333984375,285,scene
+log_inst_median_bytes,xgb_temporal_context_scene,6317.552734375,494,scene
+weekday_cos,xgb_temporal_context_scene,5403.58935546875,321,temporal
+tcp_udp_ratio_packets_lag_1h,xgb_temporal_context_scene,5262.955078125,372,network context
+hour_sin,xgb_temporal_context_scene,4886.185546875,1044,temporal
+bytes_diff_1h,xgb_temporal_context_scene,4860.33984375,482,scene
+is_listed_holiday,xgb_temporal_context_scene,736.9800415039062,43,temporal
+observed_hours_24h,xgb_temporal_context_scene,564.9520263671875,49,temporal
+is_weekend,xgb_temporal_context_scene,0.0,0,temporal

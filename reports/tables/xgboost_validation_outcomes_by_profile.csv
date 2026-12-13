@@ -1,0 +1,8 @@
+volume_band,intermittency_band,institutions,validation_hours,validation_traffic_gb,median_mae_improvement_gb,won,tied,lost,won_pct,model
+high,frequent,1,1008,1097.702366456,0.11936586251468284,1,0,0,100.0,xgb_temporal_context_scene
+high,occasional,93,93726,565365.630208366,0.07537152621255461,86,0,7,92.47311827956989,xgb_temporal_context_scene
+low,frequent,70,69457,5758.612058663,-0.0007236018973661787,34,0,36,48.57142857142857,xgb_temporal_context_scene
+low,none,2,2016,1.687746308,-0.03284631734103598,0,0,2,0.0,xgb_temporal_context_scene
+low,occasional,20,19701,812.6336740769999,-0.01844333992336693,2,0,18,10.0,xgb_temporal_context_scene
+middle,frequent,34,34087,8984.39244243,0.022335699328842967,32,0,2,94.11764705882354,xgb_temporal_context_scene
+middle,occasional,60,60478,13554.809912473,0.012258033398456374,47,0,13,78.33333333333333,xgb_temporal_context_scene

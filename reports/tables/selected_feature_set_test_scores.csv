@@ -1,0 +1,3 @@
+forecast,shared_targets,institutions,mae_gb,rmse_gb,mean_institution_mae_gb,wape_pct,forecast_bias_pct,busy_bias_pct,median_institution_mase,mase_excluded_institutions,busy_targets,targets_without_threshold,mae_reduction_vs_previous_hour_pct,institutions_won,institutions_tied,institutions_lost
+previous_hour,280826,280,0.5156366804100938,2.3558383929281645,0.5131072749477382,30.891233894134114,-0.03935921414646275,-40.443386039433214,0.8100194548577098,0,10679,0,0.0,,,
+temporal_context_scene,280826,280,0.44298447876531655,2.039528523422126,0.44102790859425856,26.538719344262162,1.1530453353213725,-46.71052228854472,0.7393110224761339,0,10679,0,14.089804780178916,206,0,74
