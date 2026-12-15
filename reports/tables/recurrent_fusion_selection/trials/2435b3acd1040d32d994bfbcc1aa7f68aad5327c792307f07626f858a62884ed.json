@@ -1,0 +1,53 @@
+{
+  "signature": {
+    "train_hash": "4e9b9540a365393054a873fd9aa443d2710d6d47ec3536e7a34e20113655307c",
+    "batch": 1024,
+    "epochs": 40,
+    "patience": 3,
+    "torch_version": "2.15.0+cpu",
+    "device": "cpu",
+    "tuning_start": "2024-03-24T22:00:00+00:00",
+    "fusion_holdout_start": "2024-04-07T22:00:00+00:00",
+    "arch": "gru",
+    "spec": {
+      "hidden": 64,
+      "layers": 2,
+      "dropout": 0.0,
+      "lr": 0.001,
+      "window": 24,
+      "unit_bytes": 1000000000
+    },
+    "seed": 42,
+    "support": 24
+  },
+  "result": {
+    "architecture": "gru",
+    "seed": 42,
+    "hidden": 64,
+    "layers": 2,
+    "dropout": 0.0,
+    "lr": 0.001,
+    "window": 24,
+    "unit_bytes": 1000000000,
+    "best_epoch": 9,
+    "holdout_mae_gb": 0.5150299792528378,
+    "shared_fit": 1108552,
+    "shared_holdout": 93623,
+    "available_holdout": 93623,
+    "total_holdout": 94166
+  },
+  "curve": [
+    0.5521341814168026,
+    0.535319867212959,
+    0.5286231074736781,
+    0.5235769271343874,
+    0.5215955974850046,
+    0.5203244633727493,
+    0.5188207181922044,
+    0.5177904960295181,
+    0.5150299792528378,
+    0.5162445827218726,
+    0.5168337878200919,
+    0.519305542213662
+  ]
+}

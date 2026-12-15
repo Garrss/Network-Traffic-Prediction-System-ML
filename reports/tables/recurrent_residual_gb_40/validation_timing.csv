@@ -1,0 +1,3 @@
+model,epochs,fit_seconds,batch_predict_seconds,device
+lstm_residual_gb,27,578.2666025999933,1.0892410001251847,cpu
+gru_residual_gb,26,924.5885526000056,2.356995400041342,cpu

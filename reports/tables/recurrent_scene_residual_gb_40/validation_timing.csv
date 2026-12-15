@@ -1,0 +1,3 @@
+model,epochs,fit_seconds,batch_predict_seconds,device
+lstm_residual_calendar_scale,26,452.280700000003,1.0239451001398265,cpu
+gru_residual_calendar_scale,16,554.0021666001994,2.3861828001681715,cpu

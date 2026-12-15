@@ -1,0 +1,49 @@
+{
+  "signature": {
+    "train_hash": "4e9b9540a365393054a873fd9aa443d2710d6d47ec3536e7a34e20113655307c",
+    "batch": 1024,
+    "epochs": 40,
+    "patience": 3,
+    "torch_version": "2.15.0+cpu",
+    "device": "cpu",
+    "tuning_start": "2024-03-24T22:00:00+00:00",
+    "fusion_holdout_start": "2024-04-07T22:00:00+00:00",
+    "arch": "lstm",
+    "spec": {
+      "hidden": 64,
+      "layers": 2,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "window": 24,
+      "unit_bytes": 1000000000
+    },
+    "seed": 42,
+    "support": 24
+  },
+  "result": {
+    "architecture": "lstm",
+    "seed": 42,
+    "hidden": 64,
+    "layers": 2,
+    "dropout": 0.1,
+    "lr": 0.001,
+    "window": 24,
+    "unit_bytes": 1000000000,
+    "best_epoch": 5,
+    "holdout_mae_gb": 0.5156068803713526,
+    "shared_fit": 1108552,
+    "shared_holdout": 93623,
+    "available_holdout": 93623,
+    "total_holdout": 94166
+  },
+  "curve": [
+    0.555908410396679,
+    0.533918684811873,
+    0.5278051048317556,
+    0.5222277739637969,
+    0.5156068803713526,
+    0.5181648466865363,
+    0.5156973771694918,
+    0.521356735185498
+  ]
+}
