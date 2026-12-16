@@ -1,0 +1,71 @@
+{
+  "recorded_utc": "2026-12-15T11:36:00.201648+00:00",
+  "evidence_split": "validation",
+  "decision": "Retain the Stage 7 fixed weights; the sensitivity analysis is descriptive.",
+  "weights": {
+    "lstm_ensemble": 0.5,
+    "xgb_temporal_context_scene_residual": 0.5
+  },
+  "unit": "bytes",
+  "key": [
+    "id_institution",
+    "target_time"
+  ],
+  "final_evaluation_protocol": {
+    "recorded_after_validation_review": true,
+    "ranking": [
+      "lowest pooled MAE",
+      "lowest RMSE for equal full-precision MAE"
+    ],
+    "busy_shortfall": "Report separately using institution training p95 and positive deficits.",
+    "common_target_forecasts": [
+      "previous_hour",
+      "xgb_temporal_context_scene_residual",
+      "lstm_ensemble",
+      "fusion_50_50",
+      "gru_ensemble"
+    ],
+    "all_target_forecasts": [
+      "previous_hour",
+      "xgb_temporal_context_scene_residual",
+      "fusion_50_50_fallback_xgb"
+    ],
+    "fallback": {
+      "forecast": "fusion_50_50_fallback_xgb",
+      "when_fusion_missing_use": "xgb_temporal_context_scene_residual"
+    }
+  },
+  "total_validation_targets": 280473,
+  "fallback_targets": 3505,
+  "common_validation_targets": 276968,
+  "busy_common_targets": 13694,
+  "paired_day_bootstrap": {
+    "timezone": "Europe/Prague",
+    "draws": 10000,
+    "seed": 42,
+    "days": 42,
+    "percentile_interval": 0.95,
+    "fusion_minus_lstm": {
+      "mae_gb": {
+        "fusion_minus_lstm": -0.0032759236409936523,
+        "lower_95": -0.007699310403859301,
+        "upper_95": 0.0010901670032269883
+      },
+      "busy_shortfall_gb": {
+        "fusion_minus_lstm": -1355.2946433527695,
+        "lower_95": -1919.7844024377182,
+        "upper_95": -805.5952025588302
+      }
+    }
+  },
+  "validation_predictions": "validation_operational_predictions.parquet",
+  "validation_tables": [
+    "validation_common_scores_with_gru.csv",
+    "validation_all_target_scores.csv",
+    "validation_paired_day_bootstrap.csv",
+    "validation_busy_transitions.csv",
+    "validation_institution_outcomes.csv",
+    "validation_profile_outcomes.csv",
+    "validation_weight_sensitivity.csv"
+  ]
+}

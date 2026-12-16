@@ -1,0 +1,8 @@
+volume_band,intermittency_band,institutions,targets,median_mae_improvement_gb,won,tied,lost
+high,frequent,1,1008,0.01282637379844176,1,0,0
+high,occasional,93,93703,0.004835715270099572,68,0,25
+low,frequent,69,68274,-0.0038584527523939996,8,0,61
+low,none,2,2016,-0.008659590990334597,0,0,2
+low,occasional,20,18054,-0.006743843578990378,0,0,20
+middle,frequent,34,33458,-0.0009676639727506306,15,0,19
+middle,occasional,60,60455,-0.0016510813797094362,16,0,44

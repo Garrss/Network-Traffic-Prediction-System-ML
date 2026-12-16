@@ -1,0 +1,4 @@
+compared_with,fusion_minus_reference_mae_gb,fusion_minus_reference_busy_shortfall_gb,fusion_minus_reference_absolute_busy_bias_pp
+previous_hour,-0.11467424254564851,3678.564315042884,7.361995355952239
+xgb_temporal_context_scene_residual,-0.02388619354987176,1103.5201181940283,1.4044176196772007
+lstm_ensemble,-0.0032759236409937165,-1355.2946433527686,-1.4044176196772113

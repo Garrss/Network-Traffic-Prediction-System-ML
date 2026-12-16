@@ -1,0 +1,91 @@
+{
+  "recorded_utc": "2026-12-15T11:36:00.201648+00:00",
+  "evidence_split": "validation",
+  "decision": "Retain the Stage 7 fixed weights; the sensitivity analysis is descriptive.",
+  "weights": {
+    "lstm_ensemble": 0.5,
+    "xgb_temporal_context_scene_residual": 0.5
+  },
+  "unit": "bytes",
+  "key": [
+    "id_institution",
+    "target_time"
+  ],
+  "final_evaluation_protocol": {
+    "recorded_after_validation_review": true,
+    "ranking": [
+      "lowest pooled MAE",
+      "lowest RMSE for equal full-precision MAE"
+    ],
+    "busy_shortfall": "Report separately using institution training p95 and positive deficits.",
+    "common_target_forecasts": [
+      "previous_hour",
+      "xgb_temporal_context_scene_residual",
+      "lstm_ensemble",
+      "fusion_50_50",
+      "gru_ensemble",
+      "previous_busy_else_fusion"
+    ],
+    "all_target_forecasts": [
+      "previous_hour",
+      "xgb_temporal_context_scene_residual",
+      "fusion_50_50_fallback_xgb"
+    ],
+    "fallback": {
+      "forecast": "fusion_50_50_fallback_xgb",
+      "when_fusion_missing_use": "xgb_temporal_context_scene_residual"
+    },
+    "primary_forecast": "fusion_50_50",
+    "secondary_hybrid": {
+      "forecast": "previous_busy_else_fusion",
+      "availability": "rnn_available",
+      "signal": "previous_hour",
+      "comparison": ">=",
+      "threshold": "institution training p95 of target_n_bytes, linear interpolation",
+      "threshold_file": "hybrid_train_p95.parquet",
+      "threshold_sha256": "d39aa7a7f209dd09fd81b3180b92403e7b147fdca1b2e8d515f91d74fe24871c",
+      "when_true": "previous_hour",
+      "when_false": "fusion_50_50",
+      "outside_shared_targets": "missing"
+    }
+  },
+  "total_validation_targets": 280473,
+  "fallback_targets": 3505,
+  "common_validation_targets": 276968,
+  "busy_common_targets": 13694,
+  "paired_day_bootstrap": {
+    "timezone": "Europe/Prague",
+    "draws": 10000,
+    "seed": 42,
+    "days": 42,
+    "percentile_interval": 0.95,
+    "fusion_minus_lstm": {
+      "mae_gb": {
+        "fusion_minus_lstm": -0.0032759236409936523,
+        "lower_95": -0.007699310403859301,
+        "upper_95": 0.0010901670032269883
+      },
+      "busy_shortfall_gb": {
+        "fusion_minus_lstm": -1355.2946433527695,
+        "lower_95": -1919.7844024377182,
+        "upper_95": -805.5952025588302
+      }
+    }
+  },
+  "validation_predictions": "validation_operational_predictions.parquet",
+  "validation_tables": [
+    "validation_common_scores_with_gru.csv",
+    "validation_all_target_scores.csv",
+    "validation_paired_day_bootstrap.csv",
+    "validation_busy_transitions.csv",
+    "validation_institution_outcomes.csv",
+    "validation_profile_outcomes.csv",
+    "validation_weight_sensitivity.csv"
+  ],
+  "hybrid_amendment": {
+    "reason": "Secondary shared-target comparator approved after H1 validation review and before final test evaluation.",
+    "base_decision_sha256": "19680d67cb2d72d27473afd0a848e4f765c999790161ceda6d746a8690d8999f",
+    "validation_evidence_sha256": "3ea962666dd8fc9e2c0f90db8edd35a73728ae15624d5a3717af0b6b1f98d253",
+    "validation_persistence_routes": 13702
+  }
+}
