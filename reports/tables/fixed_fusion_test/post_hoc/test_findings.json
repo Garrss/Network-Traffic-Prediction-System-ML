@@ -1,0 +1,175 @@
+{
+  "primary_forecast": "fusion_50_50",
+  "shared_mae_leader": "fusion_50_50",
+  "operational_mae_leader": "fusion_50_50_fallback_xgb",
+  "shared_targets": 278610,
+  "all_targets": 280826,
+  "manifest_sha256": "ec0249b438ccff12099c209be8d49d4193958f1f86ba0f76663a0371c744edc5",
+  "protocol_sha256": "e900ba55f9da19a8a2d887b752fe9101fd5ad9b5b54822a2ad7c15a5d5f8d471",
+  "post_hoc_analyses": [
+    {
+      "analysis_defined_utc": "2026-12-16T10:36:26.163825+00:00",
+      "executed_utc": "2026-12-16T10:40:19.040909+00:00",
+      "purpose": "Describe observed baseline differences, institution outcomes and temporal errors after test review.",
+      "analyses": [
+        "written interpretation",
+        "paired baseline and hybrid comparisons",
+        "institution outcomes by volume against persistence",
+        "report figures"
+      ],
+      "paired_intervals": [
+        {
+          "model": "fusion_50_50",
+          "reference": "previous_hour",
+          "metric": "mae_gb",
+          "difference": -0.09910697555461262,
+          "lower_95": -0.10627943024734737,
+          "upper_95": -0.0916946656282007,
+          "days": 42,
+          "draws": 10000,
+          "seed": 42
+        },
+        {
+          "model": "fusion_50_50",
+          "reference": "previous_hour",
+          "metric": "busy_shortfall_gb",
+          "difference": 1609.038436488796,
+          "lower_95": 1239.0214221915005,
+          "upper_95": 2014.0397174116029,
+          "days": 42,
+          "draws": 10000,
+          "seed": 42
+        },
+        {
+          "model": "previous_busy_else_fusion",
+          "reference": "fusion_50_50",
+          "metric": "mae_gb",
+          "difference": 0.02208521630737431,
+          "lower_95": 0.01928658651130709,
+          "upper_95": 0.024839659315591036,
+          "days": 42,
+          "draws": 10000,
+          "seed": 42
+        },
+        {
+          "model": "previous_busy_else_fusion",
+          "reference": "fusion_50_50",
+          "metric": "busy_shortfall_gb",
+          "difference": -1517.3518607386068,
+          "lower_95": -1828.7123736805065,
+          "upper_95": -1238.3433885485929,
+          "days": 42,
+          "draws": 10000,
+          "seed": 42
+        }
+      ],
+      "institution_counts": "wins_vs_persistence.csv",
+      "figure_directory": "reports/figures/fixed_fusion_test_post_hoc",
+      "example_institution": 0
+    }
+  ],
+  "primary_scores": {
+    "shared_targets": 278610.0,
+    "institutions": 279.0,
+    "mae_gb": 0.42035487212939,
+    "rmse_gb": 1.944559449203892,
+    "mean_institution_mae_gb": 0.4168836477246921,
+    "wape_pct": 24.991231448646605,
+    "forecast_bias_pct": -2.631596304888094,
+    "busy_bias_pct": -50.56594448269598,
+    "median_institution_mase": 0.6867785975530816,
+    "mase_excluded_institutions": 0.0,
+    "busy_targets": 10587.0,
+    "targets_without_threshold": 0.0,
+    "busy_shortfall_gb": 13375.295766163796
+  },
+  "shared_rank_by_mae_then_rmse": [
+    "fusion_50_50",
+    "lstm_ensemble",
+    "gru_ensemble",
+    "xgb_temporal_context_scene_residual",
+    "previous_busy_else_fusion",
+    "previous_hour"
+  ],
+  "operational_scores": {
+    "fusion_50_50_fallback_xgb": {
+      "shared_targets": 280826,
+      "institutions": 280,
+      "mae_gb": 0.4174998161647436,
+      "rmse_gb": 1.9369564561723271,
+      "mean_institution_mae_gb": 0.4155506739825101,
+      "wape_pct": 25.011960866798383,
+      "forecast_bias_pct": -2.617579328484491,
+      "busy_bias_pct": -50.53368078727674,
+      "median_institution_mase": 0.6852909614228619,
+      "mase_excluded_institutions": 0,
+      "busy_targets": 10679,
+      "targets_without_threshold": 0,
+      "busy_shortfall_gb": 13393.489251240457
+    },
+    "xgb_temporal_context_scene_residual": {
+      "shared_targets": 280826,
+      "institutions": 280,
+      "mae_gb": 0.4349344251148987,
+      "rmse_gb": 1.95041747297325,
+      "mean_institution_mae_gb": 0.4329113411501121,
+      "wape_pct": 26.05644936692539,
+      "forecast_bias_pct": 1.0904109396292283,
+      "busy_bias_pct": -47.193465220703786,
+      "median_institution_mase": 0.7415437180794333,
+      "mase_excluded_institutions": 0,
+      "busy_targets": 10679,
+      "targets_without_threshold": 0,
+      "busy_shortfall_gb": 12682.409813042656
+    },
+    "previous_hour": {
+      "shared_targets": 280826,
+      "institutions": 280,
+      "mae_gb": 0.5156366804100938,
+      "rmse_gb": 2.3558383929281645,
+      "mean_institution_mae_gb": 0.5131072749477382,
+      "wape_pct": 30.891233894134118,
+      "forecast_bias_pct": -0.0393592141464627,
+      "busy_bias_pct": -40.443386039433214,
+      "median_institution_mase": 0.8100194548577098,
+      "mase_excluded_institutions": 0,
+      "busy_targets": 10679,
+      "targets_without_threshold": 0,
+      "busy_shortfall_gb": 11782.893868426
+    }
+  },
+  "predeclared_intervals": [
+    {
+      "reference": "lstm_ensemble",
+      "metric": "mae_gb",
+      "difference": -0.0040199872414465,
+      "lower_95": -0.007246948018568,
+      "upper_95": -0.0009370375353904,
+      "days": 42
+    },
+    {
+      "reference": "lstm_ensemble",
+      "metric": "busy_shortfall_gb",
+      "difference": -778.4296538525814,
+      "lower_95": -957.8928003481284,
+      "upper_95": -617.4052924775962,
+      "days": 42
+    },
+    {
+      "reference": "xgb_temporal_context_scene_residual",
+      "metric": "mae_gb",
+      "difference": -0.0175732798285639,
+      "lower_95": -0.0201884648933101,
+      "upper_95": -0.0150964889122986,
+      "days": 42
+    },
+    {
+      "reference": "xgb_temporal_context_scene_residual",
+      "metric": "busy_shortfall_gb",
+      "difference": 711.0794381977976,
+      "lower_95": 560.1249519972567,
+      "upper_95": 880.9133449803982,
+      "days": 42
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "primary_forecast": "fusion_50_50",
+  "shared_mae_leader": "fusion_50_50",
+  "operational_mae_leader": "fusion_50_50_fallback_xgb",
+  "shared_targets": 278610,
+  "all_targets": 280826,
+  "manifest_sha256": "ec0249b438ccff12099c209be8d49d4193958f1f86ba0f76663a0371c744edc5",
+  "protocol_sha256": "e900ba55f9da19a8a2d887b752fe9101fd5ad9b5b54822a2ad7c15a5d5f8d471",
+  "post_hoc_analyses": []
+}

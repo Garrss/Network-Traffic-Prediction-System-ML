@@ -1,0 +1,29 @@
+split,policy,limit,interpolated_waste_gb
+Validation check,fusion,0.05,144698.75155998417
+Validation check,fusion,0.01,554796.620224798
+Validation check,fusion_floor,0.05,145135.98687855902
+Validation check,fusion_floor,0.01,555620.822654619
+Validation check,hybrid,0.05,145762.02135839374
+Validation check,hybrid,0.01,548611.882906395
+Validation check,lstm,0.05,156112.84215270798
+Validation check,lstm,0.01,584845.5732384034
+Validation check,persistence,0.05,178521.21430264835
+Validation check,persistence,0.01,641672.8097258101
+Validation check,static,0.05,448979.79206617264
+Validation check,static,0.01,905055.848572777
+Validation check,xgboost,0.05,141243.60834801124
+Validation check,xgboost,0.01,536101.4004473098
+Test,fusion,0.05,288280.3084479519
+Test,fusion,0.01,1234437.835090078
+Test,fusion_floor,0.05,286899.55439868843
+Test,fusion_floor,0.01,1194763.2468941517
+Test,hybrid,0.05,288152.6249949254
+Test,hybrid,0.01,1192794.9347151
+Test,lstm,0.05,304512.7464223865
+Test,lstm,0.01,1305876.7952741715
+Test,persistence,0.05,349644.7009489863
+Test,persistence,0.01,1364273.7703094517
+Test,static,0.05,865084.5846619413
+Test,static,0.01,1636184.5470917507
+Test,xgboost,0.05,283193.3139648732
+Test,xgboost,0.01,1190896.9831268545

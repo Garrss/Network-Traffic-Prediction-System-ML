@@ -1,0 +1,10 @@
+,,validation,validation,validation,validation,validation,validation,test,test,test,test,test,test
+,,institutions,targets,median_mae_improvement_gb,won,tied,lost,institutions,targets,median_mae_improvement_gb,won,tied,lost
+volume_band,intermittency_band,,,,,,,,,,,,
+high,frequent,1,1008,0.0128263737984417,1,0,0,1,1008,0.004163189515677679,1,0,0
+high,occasional,93,93703,0.0048357152700995,68,0,25,93,93491,0.003903075140353346,67,0,26
+low,frequent,69,68274,-0.0038584527523939,8,0,61,69,69121,-0.004450864793069978,0,0,69
+low,none,2,2016,-0.0086595909903345,0,0,2,2,2016,-0.00759624206295423,0,0,2
+low,occasional,20,18054,-0.0067438435789903,0,0,20,20,18903,-0.006782349540545057,0,0,20
+middle,frequent,34,33458,-0.0009676639727506,15,0,19,34,33657,-0.0029077606171535736,4,0,30
+middle,occasional,60,60455,-0.0016510813797094,16,0,44,60,60414,-0.0012833634770763012,17,0,43

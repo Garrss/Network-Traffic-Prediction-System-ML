@@ -1,0 +1,9 @@
+{
+  "allocation_plan.json": "5b520cd5d848f942a544c75cfe0d950bccb08620e417b0da366e0adf19af8fbc",
+  "test_allocation_scores.csv": "602fde554a9156f9ce992b381cfbfbb75305fe400085b72f97d2af80d9200df7",
+  "test_hourly_institution_coverage.csv": "0c618449f866f43d848913de2bd89381cecf87fcbfa24a0f0f577c0937aef03a",
+  "test_vs_static.csv": "ee4e0def1fe39a6ea6956c8eb66c6ca6d70a74b9a7926207e7605ad6b13b1cb7",
+  "validation_calibration_curve.csv": "46817cdf0a08d58938a90d5d127424f6b52edead03b1e86706fbb92137c8a695",
+  "validation_check.csv": "5e1d5608d69a13bac23e419b42cffedc2f5f1708572a1e496791f8a212aed358",
+  "validation_congestion_waste.png": "6fc054b5eedab639d5b397d9aabdeb8652c1b06d727d3b32788ca1e34a602183"
+}

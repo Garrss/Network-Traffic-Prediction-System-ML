@@ -1,0 +1,21 @@
+{
+  "hours": 1008,
+  "institution_hours": 280826,
+  "min_institutions": 270,
+  "max_institutions": 280,
+  "fallback_count": 2216,
+  "median_ms": 9.731499999816151,
+  "p95_ms": 12.79103999977451,
+  "model_load_and_verify_ms": 318.4329000005164,
+  "cpu": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+  "os": "Windows-11-10.0.26100-SP0",
+  "threads": 2,
+  "torch": "2.15.0+cpu",
+  "xgboost": "3.4.1",
+  "policy": {
+    "policy": "fusion",
+    "margin": "multiplier",
+    "parameter": 2,
+    "gamma": 0
+  }
+}
