@@ -37,7 +37,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 04 notebook | [notebooks/04_baselines.ipynb](notebooks/04_baselines.ipynb) | `043ebce6566154594c4e2f71d62230fc175c977905fc00faecafc10c5ec2090d` |
 | 04 | [data/processed/validation_baselines.parquet](data/processed/validation_baselines.parquet) | `4c426faa277749efd608c8ddc9360fa017d7d2764df8fe1a4abb7999e1f70cf2` |
 | 04 | [reports/tables/validation_baselines.csv](reports/tables/validation_baselines.csv) | `220251904d97e0d0b14570e6475fd9aa5b188ccff5ce6b6187522c5d96085053` |
-| 05 notebook | [notebooks/05_feature_engineering.ipynb](notebooks/05_feature_engineering.ipynb) | `14cddc87e339912a2664bb16a955b7e24d36fc0c000a440f7c436923d21dde25` |
+| 05 notebook | [notebooks/05_feature_engineering.ipynb](notebooks/05_feature_engineering.ipynb) | `5b88189555f5f2ff7cba6039ab47c03bce94043f60279c177ba399daaa1531f4` |
 | 05 | [data/processed/institutions_hourly_features.parquet](data/processed/institutions_hourly_features.parquet) | `d21d5db3885d5d62c4357b08f6c3e1033462fddbf6f4e32b7c33975cd0466d26` |
 | 05 | [data/processed/institutions_hourly_feature_sets.json](data/processed/institutions_hourly_feature_sets.json) | `e206a420e917184e5d506cfb495be095bb08e30b8bb097f3f8010c91abdac0d3` |
 | 06 notebook | [notebooks/06_xgboost.ipynb](notebooks/06_xgboost.ipynb) | `748c7b25eefeb5089deb6843a51ed4f9f858f1a1d01f3fef462713578f44baf7` |
