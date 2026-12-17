@@ -15,6 +15,14 @@ LAGS = {"previous_hour": 1, "previous_day": 24, "previous_week": 168}
 LOCAL_TZ = "Europe/Prague"
 
 
+def training_coverage_subset(training_keys):
+    """Select institutions covering at least 95% of all hourly training target slots."""
+    keys = training_keys[[*KEY]].drop_duplicates()
+    hours = (keys.target_time.max() - keys.target_time.min()) // pd.Timedelta(hours=1) + 1
+    counts = keys.groupby("id_institution").size()
+    return counts.index[counts * 100 >= 95 * hours]
+
+
 def load_calendar(path):
     """Keep one row per listed local date, preserving all supplied day types."""
     rows = pd.read_csv(path, usecols=["Date", "Type"], parse_dates=["Date"])
@@ -146,6 +154,9 @@ def export_eda_figures():
         "calendar-profiles": "calendar-profiles",
         "traffic-timeline": "traffic-timeline",
         "df222e0d": "weekly-relative-traffic",
+        "protocol-mix": "protocol-mix",
+        "aggregate-profiles": "aggregate-profiles",
+        "lag-correlations": "lag-correlations",
     }
     for cell_id, figure_name in figure_names.items():
         cell = next(cell for cell in notebook["cells"] if cell["id"] == cell_id)
