@@ -34,7 +34,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 03 | [reports/figures/protocol-mix.png](reports/figures/protocol-mix.png) | `9fd2c12acb2f4e2ced39c4e03567d053e1d1e797cf9cd8d60e71749e24ea152f` |
 | 03 | [reports/figures/aggregate-profiles.png](reports/figures/aggregate-profiles.png) | `4553926eb4375ad5b7e6c23764882020a18f7c7f76e366937f37767e7e359f4c` |
 | 03 | [reports/figures/lag-correlations.png](reports/figures/lag-correlations.png) | `f3e6698881ce0a6b0b3d7b73c8cdf49dc75c30df23e82d8810c7afba0a6c5370` |
-| 04 notebook | [notebooks/04_baselines.ipynb](notebooks/04_baselines.ipynb) | `b6e4c3c2d02cc943c85619c6845c1a619d94a35e54a9ef8bfc9d4707445b6deb` |
+| 04 notebook | [notebooks/04_baselines.ipynb](notebooks/04_baselines.ipynb) | `043ebce6566154594c4e2f71d62230fc175c977905fc00faecafc10c5ec2090d` |
 | 04 | [data/processed/validation_baselines.parquet](data/processed/validation_baselines.parquet) | `4c426faa277749efd608c8ddc9360fa017d7d2764df8fe1a4abb7999e1f70cf2` |
 | 04 | [reports/tables/validation_baselines.csv](reports/tables/validation_baselines.csv) | `220251904d97e0d0b14570e6475fd9aa5b188ccff5ce6b6187522c5d96085053` |
 | 05 notebook | [notebooks/05_feature_engineering.ipynb](notebooks/05_feature_engineering.ipynb) | `14cddc87e339912a2664bb16a955b7e24d36fc0c000a440f7c436923d21dde25` |
