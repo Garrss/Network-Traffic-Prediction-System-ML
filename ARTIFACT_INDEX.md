@@ -23,7 +23,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 
 | Stage / version | Artifact | SHA-256 |
 | --- | --- | --- |
-| 01 notebook | [notebooks/01_load_data.ipynb](notebooks/01_load_data.ipynb) | `8edec1ac9f2955e46d9411d92987387f156b6cc029d2e64dedbc47adfd3aebf9` |
+| 01 notebook | [notebooks/01_load_data.ipynb](notebooks/01_load_data.ipynb) | `ec52f45ea39092c27e85a4a105f9d6605d61addfba03540f649e7b3ce2b77c6c` |
 | 02 notebook | [notebooks/02_prepare_dataset.ipynb](notebooks/02_prepare_dataset.ipynb) | `71f0f4176fd8dc38b938d37307a8730a0f5c3ae179346a410cac4846aa607be8` |
 | 02 | [data/processed/institutions_hourly_prepared.parquet](data/processed/institutions_hourly_prepared.parquet) | `2af5e1ff9fbff75dac44a0974cd15d8cb61cc4503b6a495e7c1d534f488dc7c1` |
 | 03 notebook | [notebooks/03_eda.ipynb](notebooks/03_eda.ipynb) | `0e3d2441e4c85b26a47f80f6a497cd252cebdb5aef2e22ce4b8b9d756c0298c3` |
