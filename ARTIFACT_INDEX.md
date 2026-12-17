@@ -1,6 +1,6 @@
 # Thesis artifact index
 
-Repository-relative links identify the saved artifacts used in the report and appendix. SHA-256 values identify the exact file bytes present when this index was generated. Notebook hashes include saved outputs. A re-save or regeneration can change a digest.
+Repository-relative links identify the saved artifacts used in the report and appendix. SHA-256 values identify the exact file bytes present when this index was generated. Notebook hashes include saved outputs. A re-save, a change in line endings or regeneration can change a digest. Links under `data/processed/` refer to local experiment files.
 
 ## Notebook order
 
@@ -23,11 +23,17 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 
 | Stage / version | Artifact | SHA-256 |
 | --- | --- | --- |
-| 01 notebook | [notebooks/01_load_data.ipynb](notebooks/01_load_data.ipynb) | `ec52f45ea39092c27e85a4a105f9d6605d61addfba03540f649e7b3ce2b77c6c` |
-| 02 notebook | [notebooks/02_prepare_dataset.ipynb](notebooks/02_prepare_dataset.ipynb) | `febc513f51357b0ae2702531646290e4f50fd465fab35dfe4c49aa4f324c6f21` |
+| 01 notebook | [notebooks/01_load_data.ipynb](notebooks/01_load_data.ipynb) | `b2b22e10ee1274588dc30a4de0f1bcca8e692d58a638c7c4b334c7933f8f66a7` |
+| 02 notebook | [notebooks/02_prepare_dataset.ipynb](notebooks/02_prepare_dataset.ipynb) | `4036f528fb37df6d5d7b4820184a4224c776a12653188e1c07eb992d4d54ccdd` |
 | 02 | [data/processed/institutions_hourly_prepared.parquet](data/processed/institutions_hourly_prepared.parquet) | `2af5e1ff9fbff75dac44a0974cd15d8cb61cc4503b6a495e7c1d534f488dc7c1` |
-| 03 notebook | [notebooks/03_eda.ipynb](notebooks/03_eda.ipynb) | `0e3d2441e4c85b26a47f80f6a497cd252cebdb5aef2e22ce4b8b9d756c0298c3` |
+| 03 notebook | [notebooks/03_eda.ipynb](notebooks/03_eda.ipynb) | `f9b79bbe27a1e32b47be61647b90277881ae448fb3b349096fd2d12bc5843045` |
+| 03 | [reports/figures/distribution-plots.png](reports/figures/distribution-plots.png) | `302f1cbe4541ed474412a62a6f2bd2a7cbd8297f1855c68c1843d5f4ee6e76e9` |
+| 03 | [reports/figures/calendar-profiles.png](reports/figures/calendar-profiles.png) | `3cd4d66f63e29a7bf651718162fe3cb08017eef85fbffd76f3cb9c32b736c7c4` |
+| 03 | [reports/figures/traffic-timeline.png](reports/figures/traffic-timeline.png) | `69c250cb6ef9b44a830b91550b8d74ec41e1f138c7d0fccb96d304a479c68160` |
 | 03 | [reports/figures/weekly-relative-traffic.png](reports/figures/weekly-relative-traffic.png) | `14c515baa96c909126faaa9f16ccb03f7b3737fef2d6711fcbc2e5d80a5fdc9d` |
+| 03 | [reports/figures/protocol-mix.png](reports/figures/protocol-mix.png) | `9fd2c12acb2f4e2ced39c4e03567d053e1d1e797cf9cd8d60e71749e24ea152f` |
+| 03 | [reports/figures/aggregate-profiles.png](reports/figures/aggregate-profiles.png) | `4553926eb4375ad5b7e6c23764882020a18f7c7f76e366937f37767e7e359f4c` |
+| 03 | [reports/figures/lag-correlations.png](reports/figures/lag-correlations.png) | `f3e6698881ce0a6b0b3d7b73c8cdf49dc75c30df23e82d8810c7afba0a6c5370` |
 | 04 notebook | [notebooks/04_baselines.ipynb](notebooks/04_baselines.ipynb) | `b6e4c3c2d02cc943c85619c6845c1a619d94a35e54a9ef8bfc9d4707445b6deb` |
 | 04 | [data/processed/validation_baselines.parquet](data/processed/validation_baselines.parquet) | `4c426faa277749efd608c8ddc9360fa017d7d2764df8fe1a4abb7999e1f70cf2` |
 | 04 | [reports/tables/validation_baselines.csv](reports/tables/validation_baselines.csv) | `220251904d97e0d0b14570e6475fd9aa5b188ccff5ce6b6187522c5d96085053` |
@@ -54,7 +60,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 09 | [reports/tables/fixed_fusion_test/paired_intervals.csv](reports/tables/fixed_fusion_test/paired_intervals.csv) | `27de69689acf414e53054a0264619af7a059289c2eee8642d06cb01a183390b5` |
 | 09 | [reports/tables/fixed_fusion_test/test_findings.json](reports/tables/fixed_fusion_test/test_findings.json) | `e9e8940c13d577ed8173ea46153d949f60622d2f3efd53e3eb2a34b01d834a8e` |
 | 09 | [reports/tables/fixed_fusion_test/post_hoc/test_findings.json](reports/tables/fixed_fusion_test/post_hoc/test_findings.json) | `ffc95654e12c4529ff0c9458bc46ad881d1f9b3ecef94d5576b97218cea5d909` |
-| 10 notebook | [notebooks/10_bandwidth_simulation.ipynb](notebooks/10_bandwidth_simulation.ipynb) | `becc0bdbe6d6d3736e5cb2055566629f513e6e9fcced952f690048fbbc1779f0` |
+| 10 notebook | [notebooks/10_bandwidth_simulation.ipynb](notebooks/10_bandwidth_simulation.ipynb) | `1b4ddc9367bc6cf40b935d082565f59fef117eaf6ba2dd8e9e513a6825c34b75` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/sha256.json](reports/tables/bandwidth_reservations_t4/v1_snapshot/sha256.json) | `64168e9b3143ce414bff6aee4440962f1c5182886a3d84b94e572c0a09f676c0` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/allocation_plan.json](reports/tables/bandwidth_reservations_t4/v1_snapshot/allocation_plan.json) | `5b520cd5d848f942a544c75cfe0d950bccb08620e417b0da366e0adf19af8fbc` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/test_allocation_scores.csv](reports/tables/bandwidth_reservations_t4/v1_snapshot/test_allocation_scores.csv) | `602fde554a9156f9ce992b381cfbfbb75305fe400085b72f97d2af80d9200df7` |
