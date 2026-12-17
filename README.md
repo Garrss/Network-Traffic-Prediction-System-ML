@@ -35,7 +35,7 @@ Use the institution archives and support files from [CESNET-TimeSeries24](https:
 | --- | --- | --- |
 | 1 | [Load data](notebooks/01_load_data.ipynb) | Validate hourly observations and read institution metadata and the supplied calendar. |
 | 2 | [Prepare dataset](notebooks/02_prepare_dataset.ipynb) | Write the exact next-hour targets and chronological splits to local Parquet. |
-| 3 | [Explore training data](notebooks/03_eda.ipynb) | Review coverage, volume distributions, calendar profiles, and peaks. Save the notebook with its three figure outputs. |
+| 3 | [Explore training data](notebooks/03_eda.ipynb) | Review coverage, volume distributions, calendar profiles, and peaks. Save all seven figure outputs, including protocol mix, aggregate calendar profiles and lag correlations. |
 | 4 | [Evaluate baselines](notebooks/04_baselines.ipynb) | Compare 1-, 24-, and 168-hour lags on shared validation targets. |
 
 After these stages, run the following command from the project root to refresh the reference files and report exports. It reads the prepared data, original hourly observations, and saved EDA figures.
@@ -49,7 +49,7 @@ python src/prepare_reference.py
 | `data/processed/calendar_by_date.csv` | One row per listed Czech local date, with separate source flags for weekends and holidays. |
 | `data/processed/validation_baselines.parquet` | One row per validation institution and target hour, with observed bytes and three historical forecasts in bytes. Missing forecasts are retained. |
 | [Validation baseline scores](reports/tables/validation_baselines.csv) | Availability by method and scores on shared targets, in decimal GB per hourly target. |
-| [Volume distributions](reports/figures/distribution-plots.png), [calendar profiles](reports/figures/calendar-profiles.png), [four-week series](reports/figures/traffic-timeline.png) | Figures exported directly from the saved training EDA. |
+| [Volume distributions](reports/figures/distribution-plots.png), [calendar profiles](reports/figures/calendar-profiles.png), [four-week series](reports/figures/traffic-timeline.png), [weekly relative traffic](reports/figures/weekly-relative-traffic.png), [protocol mix](reports/figures/protocol-mix.png), [aggregate profiles](reports/figures/aggregate-profiles.png), [lag correlations](reports/figures/lag-correlations.png) | Training EDA figures exported from the saved notebook by the [reference script](src/prepare_reference.py). |
 
 ## Forecast timing and evaluation
 
