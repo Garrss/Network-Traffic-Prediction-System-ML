@@ -43,7 +43,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 06 notebook | [notebooks/06_xgboost.ipynb](notebooks/06_xgboost.ipynb) | `2b06b2b887eb5e0ae38bb631e4f52235a5357f08d15c7c30a6d18f3ea16b2e32` |
 | 06 | [data/processed/xgboost_previous_hour_residual_validation_predictions.parquet](data/processed/xgboost_previous_hour_residual_validation_predictions.parquet) | `0fd3956660c699c631c2e469efc03571e19c60718fc070c6c8100c1cb6be1c15` |
 | 06 | [reports/tables/xgboost_validation_institution_outcomes.csv](reports/tables/xgboost_validation_institution_outcomes.csv) | `8d151f38bae691819d121b3b721f2cb4d1248d05020dc6e84e5e616912bb2a90` |
-| 07 notebook | [notebooks/07_lstm_gru.ipynb](notebooks/07_lstm_gru.ipynb) | `94438cb09c96a0d42b0741f60c59e35f9dff8ef80da92073e18c6f878f6cfa1a` |
+| 07 notebook | [notebooks/07_lstm_gru.ipynb](notebooks/07_lstm_gru.ipynb) | `e4fb4ce2f924cb2bf5037cfceffb38d63ad37deea66309da5ccc09c0c8ed8727` |
 | 07 | [data/processed/recurrent_residual_gb_seed_ensemble_validation_predictions.parquet](data/processed/recurrent_residual_gb_seed_ensemble_validation_predictions.parquet) | `8477be77938877fc47a1dc253b288a352054918ea6a2588885fadd2425807821` |
 | 07 | [data/processed/fixed_fusion_50_50/export_manifest.json](data/processed/fixed_fusion_50_50/export_manifest.json) | `8bde9a0e2b00a066a50d6b335a52c2d41f30327e5961e9955e9410c91bd60016` |
 | 07 | [data/processed/fixed_fusion_50_50/test_operational_with_hybrid.parquet](data/processed/fixed_fusion_50_50/test_operational_with_hybrid.parquet) | `4e3741b74831675bb3eb4daa46cf13d118e45fa41cb8e548417a5039971dd18d` |
