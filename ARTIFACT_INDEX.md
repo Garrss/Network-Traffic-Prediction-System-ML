@@ -40,7 +40,7 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 05 notebook | [notebooks/05_feature_engineering.ipynb](notebooks/05_feature_engineering.ipynb) | `5b88189555f5f2ff7cba6039ab47c03bce94043f60279c177ba399daaa1531f4` |
 | 05 | [data/processed/institutions_hourly_features.parquet](data/processed/institutions_hourly_features.parquet) | `d21d5db3885d5d62c4357b08f6c3e1033462fddbf6f4e32b7c33975cd0466d26` |
 | 05 | [data/processed/institutions_hourly_feature_sets.json](data/processed/institutions_hourly_feature_sets.json) | `e206a420e917184e5d506cfb495be095bb08e30b8bb097f3f8010c91abdac0d3` |
-| 06 notebook | [notebooks/06_xgboost.ipynb](notebooks/06_xgboost.ipynb) | `748c7b25eefeb5089deb6843a51ed4f9f858f1a1d01f3fef462713578f44baf7` |
+| 06 notebook | [notebooks/06_xgboost.ipynb](notebooks/06_xgboost.ipynb) | `2b06b2b887eb5e0ae38bb631e4f52235a5357f08d15c7c30a6d18f3ea16b2e32` |
 | 06 | [data/processed/xgboost_previous_hour_residual_validation_predictions.parquet](data/processed/xgboost_previous_hour_residual_validation_predictions.parquet) | `0fd3956660c699c631c2e469efc03571e19c60718fc070c6c8100c1cb6be1c15` |
 | 06 | [reports/tables/xgboost_validation_institution_outcomes.csv](reports/tables/xgboost_validation_institution_outcomes.csv) | `8d151f38bae691819d121b3b721f2cb4d1248d05020dc6e84e5e616912bb2a90` |
 | 07 notebook | [notebooks/07_lstm_gru.ipynb](notebooks/07_lstm_gru.ipynb) | `94438cb09c96a0d42b0741f60c59e35f9dff8ef80da92073e18c6f878f6cfa1a` |
