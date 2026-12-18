@@ -17,7 +17,7 @@ Repository-relative links identify the saved artifacts used in the report and ap
 | 09 | [09_test_evaluation.ipynb](notebooks/09_test_evaluation.ipynb) | Evaluate the frozen forecasts on test. Primary test evaluation and separately labelled post-hoc outputs. |
 | 10 | [10_bandwidth_simulation.ipynb](notebooks/10_bandwidth_simulation.ipynb) | Simulate bandwidth reservations. S1–S7 original protocol (v1), R1–R7 post-hoc revision (v2), E1–E5 exploratory follow-ups. |
 
-The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 → 09 → 10. The opening cells of 07, 08 and 10 give fresh-kernel execution paths.
+The handoff is **07 → 08 → 07 → 09 → 10**. Stage 07 first produces the ensemble and fixed fusion bundle (MS-E, F-Freeze, F-Export). Stage 08 evaluates validation forecasts and freezes the decision (V1–V12, H1–H3). Stage 07 then consumes H3 and publishes the test bundle (T1–T4). Stage 09 scores that bundle and Stage 10 uses it for reservations. The opening cells of 07, 08 and 10 give fresh-kernel execution paths.
 
 ## Selected report and appendix files
 
@@ -25,7 +25,9 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | --- | --- | --- |
 | 01 notebook | [notebooks/01_load_data.ipynb](notebooks/01_load_data.ipynb) | `b2b22e10ee1274588dc30a4de0f1bcca8e692d58a638c7c4b334c7933f8f66a7` |
 | 02 notebook | [notebooks/02_prepare_dataset.ipynb](notebooks/02_prepare_dataset.ipynb) | `4036f528fb37df6d5d7b4820184a4224c776a12653188e1c07eb992d4d54ccdd` |
-| 02 | [data/processed/institutions_hourly_prepared.parquet](data/processed/institutions_hourly_prepared.parquet) | `2af5e1ff9fbff75dac44a0974cd15d8cb61cc4503b6a495e7c1d534f488dc7c1` |
+| 02 original experiment input · 24 columns including `id_time` | [data/processed/institutions_hourly_prepared.parquet](data/processed/institutions_hourly_prepared.parquet) | `2af5e1ff9fbff75dac44a0974cd15d8cb61cc4503b6a495e7c1d534f488dc7c1` |
+| 02 isolated rerun · 23 columns after removing `id_time` | [Reproduced Parquet](data/processed/repro_01_02_20261217_220826/data/processed/institutions_hourly_prepared.parquet) | `dbdb4748643dc0322ddf790efde039a825e9667333e93585e1002779b7ebb69f` |
+| 01–02 reproducibility check | [Exact comparison of retained columns, row order and splits](reports/tables/stage_02_reproducibility.json) | `a7d678a88efce6d8375763327fb09cb9240e3f03a4a57721d6c6d9af6f10adc3` |
 | 03 notebook | [notebooks/03_eda.ipynb](notebooks/03_eda.ipynb) | `f9b79bbe27a1e32b47be61647b90277881ae448fb3b349096fd2d12bc5843045` |
 | 03 | [reports/figures/distribution-plots.png](reports/figures/distribution-plots.png) | `302f1cbe4541ed474412a62a6f2bd2a7cbd8297f1855c68c1843d5f4ee6e76e9` |
 | 03 | [reports/figures/calendar-profiles.png](reports/figures/calendar-profiles.png) | `3cd4d66f63e29a7bf651718162fe3cb08017eef85fbffd76f3cb9c32b736c7c4` |

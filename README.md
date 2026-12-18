@@ -13,15 +13,15 @@ Start with the [notebook and artifact index](ARTIFACT_INDEX.md) for the full exp
 | `Extracted/` | Extracted time series and metadata | Local only |
 | `data/processed/` | Prepared data, features, predictions, frozen exports and snapshots | Directory structure only |
 | `src/` | Python code shared across experiments and simulations | Tracked |
-| `models/` | Trained models and feature transformations | Directory structure only |
+| `models/` | Stage 06 XGBoost models and Stage 07 recurrent checkpoints, with their run configurations | Directory structure only |
 | `reports/figures/` | Selected figures for the thesis | Tracked |
-| `reports/tables/` | Model evaluation and simulation results | Tracked |
+| `reports/tables/` | Model evaluation, reservation experiments, timing results and the Stage 01–02 reproducibility record | Intended for Git |
 
 ## Run the data loading notebook
 
 Place the source archives and supporting CSV files in the local `Dataset/` directory at the project root. The hourly institution configuration uses `institutions.tar.gz` and `times.tar.gz`. The file `ids_relationship.csv` maps identifiers across aggregation levels, and `weekends_and_holidays.csv` contains the calendar.
 
-The subnet and sample-IP archives are alternative dataset levels. Within the extracted institution data, the notebooks read traffic from `Extracted/institutions/agg_1_hour/`.
+The submitted workflow uses four source files in `Dataset/`: the two archives and two supporting CSVs listed above. Under `Extracted/`, it uses `institutions/identifiers.csv`, the 283 institution CSVs in `institutions/agg_1_hour/`, `times/times_1_hour.csv`, and copies of the two supporting CSVs. A fresh extraction in Stage 01 also unpacks the 10-minute and daily aggregations bundled in the archives. Those extra files are optional for the hourly workflow.
 
 Run the first notebook with the kernel working directory set to the project root or `notebooks/`. The notebook extracts the data into `Extracted/`. Each `.gitkeep` file preserves an otherwise empty directory when the repository is cloned.
 
@@ -55,9 +55,23 @@ python src/prepare_reference.py
 | [Validation baseline scores](reports/tables/validation_baselines.csv) | Availability by method and scores on shared targets, in decimal GB per hourly target. |
 | [Volume distributions](reports/figures/distribution-plots.png), [calendar profiles](reports/figures/calendar-profiles.png), [four-week series](reports/figures/traffic-timeline.png), [weekly relative traffic](reports/figures/weekly-relative-traffic.png), [protocol mix](reports/figures/protocol-mix.png), [aggregate profiles](reports/figures/aggregate-profiles.png), [lag correlations](reports/figures/lag-correlations.png) | Training EDA figures exported from the saved notebook by the [reference script](src/prepare_reference.py). |
 
+## Stage 02 Parquet versions and reproducibility
+
+The saved experiments used the original 24-column Parquet, which includes the source time counter `id_time`. The current Stage 02 notebook exports 23 columns after mapping that counter to UTC. The model feature sets exclude the counter. The artifact index identifies both local files by SHA-256.
+
+An isolated rerun of Stages 01–02 reproduced all 1,877,363 rows across 283 institutions in the same order. All 23 retained columns matched exactly, including the chronological split assignments (1,316,064 training, 280,473 validation and 280,826 test rows). Stages 03–10 were reviewed using their saved code, outputs and artifacts. [Reproducibility result](reports/tables/stage_02_reproducibility.json) · [Parquet checksums](ARTIFACT_INDEX.md#selected-report-and-appendix-files)
+
 ## Follow stages 5–10
 
-Stage 05 builds features from the prepared examples and raw hourly history. Stage 06 fits XGBoost models. Stages 07–08 share an export dependency. Run the Stage 07 validation export first, then the Stage 08 validation and hybrid decisions, then return to Stage 07 for the test export. Stage 09 evaluates the frozen forecasts and Stage 10 uses them for reservation experiments. The [artifact index](ARTIFACT_INDEX.md) identifies the relevant notebook sections and files.
+To replay the published evaluation with the frozen predictions, preserve the local fusion bundle and its matching snapshot at the paths below. Stages 09 and 10 check the snapshot inventory against pinned SHA-256 values. A Git-only checkout needs these local artifacts for that replay.
+
+Stage 05 builds features from the prepared examples and raw hourly history. Stage 06 fits XGBoost models. The remaining execution order is **07 → 08 → 07 → 09 → 10**.
+
+1. **07, first pass.** Complete MS-E, then F-Freeze and F-Export to produce the ensemble forecasts and fixed fusion bundle.
+2. **08.** Run setup, V1–V12 and H1–H3. H3 records the secondary hybrid rule and its training thresholds.
+3. **07, second pass.** Run T1–T4 with the Stage 08 decision. T4 publishes the test predictions and manifest used downstream.
+4. **09.** Score the frozen T4 predictions on the shared and operational test populations.
+5. **10.** Apply the reservation policies to the same T4 predictions and fallback rule. S1–S7 report the original simulation. R1–R7 and E1–E5 document post-hoc experiments.
 
 | Location | Role |
 | --- | --- |
@@ -72,7 +86,7 @@ Stage 05 builds features from the prepared examples and raw hourly history. Stag
 - Derive known calendar features from the target timestamp in `Europe/Prague`. The supplied calendar has 91 entries covering 89 dates. Use the unique date lookup and a many-to-one join. The helper derives weekends from weekdays and treats only dates explicitly marked `Holiday` as listed holidays. Duplicate `Weekend` entries alone do not establish a holiday.
 - Estimate preprocessing parameters, including scaling and imputation, on training data. Apply those fitted transformations to later splits. Choose features and hyperparameters on validation and reserve test performance for final evaluation.
 - Use the previous-hour forecast as the primary reference. For a model comparison, align predictions in bytes by `(id_institution, target_time)`, select the common targets, and report coverage, MAE, and RMSE. Use the same evaluation keys for both forecasts. The published 0.63728 GB MAE uses the 279,637 validation pairs supported by all three baselines.
-- For later system evaluation, record inference time and compare dynamic and static allocations using the same capacity and observed traffic. Hourly volumes support average bandwidth calculations for each interval.
+- Stage 10 compares dynamic and static reservations against the same observed institution-hours within each evaluation population. Hourly volumes support average bandwidth calculations for each interval.
 
 For example, from a Python process at the project root, compare model predictions with the previous-hour reference on the model's available targets:
 

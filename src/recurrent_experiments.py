@@ -1,10 +1,9 @@
-"""Volume-history residual experiments and chronological fusion exports for notebook 07."""
+"""Residual recurrent models, training-period tuning and export helpers for notebook 07."""
 import hashlib
 import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from time import perf_counter
 from uuid import uuid4
 
 import numpy as np
@@ -139,7 +138,6 @@ class Study:
         self.root, self.device = Path(root), device
         self.batch, self.epochs, self.patience = batch_size, epochs, patience
         self.tables = self.root / "reports/tables/recurrent_fusion_selection"
-        self.models = self.root / "models/recurrent/fusion_selection"
         self.data = VolumeData(self.root, ("train",))
         f = self.data.frame
         end = f.target_time.max() + pd.Timedelta(hours=1)
@@ -201,98 +199,3 @@ class Study:
         frame = pd.concat(tables, ignore_index=True)
         atomic_write(self.tables / f"{name}.csv", lambda p: frame.to_csv(p, index=False))
         return frame
-
-    def freeze(self, specs, confirmation):
-        configs = {}
-        for arch, spec in specs.items():
-            subset = confirmation.loc[confirmation.architecture.eq(arch)]
-            for k, v in asdict(spec).items():
-                subset = subset.loc[subset[k].eq(v)]
-            assert sorted(subset.seed) == list(SEEDS)
-            configs[arch] = dict(spec=asdict(spec), epochs=dict(zip(subset.seed.map(str), subset.best_epoch)))
-        frozen = dict(protocol=self.protocol, architectures=configs, seeds=list(SEEDS),
-                      selection="lowest mean per-seed tuning MAE on common 168-hour support",
-                      ensemble="equal-weight mean in bytes", fallback="previous_hour")
-        save_json(self.models / "frozen_config.json", frozen)
-        return frozen
-
-    def export(self, frozen):
-        assert frozen == json.loads((self.models / "frozen_config.json").read_text("utf8"))
-        assert frozen["protocol"] == self.protocol
-        data = VolumeData(self.root, ("train", "validation", "test"))
-        f = data.frame
-        train = f.split.eq("train").to_numpy()
-        pd.testing.assert_frame_equal(f.loc[train].reset_index(drop=True), self.data.frame)
-        assert f.loc[train, "target_time"].max() < f.loc[f.split.eq("validation"), "target_time"].min()
-        assert f.loc[f.split.eq("validation"), "target_time"].max() < f.loc[f.split.eq("test"), "target_time"].min()
-        splits = {"holdout": train & f.target_time.ge(self.fusion_start).to_numpy(),
-                  "validation": f.split.eq("validation").to_numpy(), "test": f.split.eq("test").to_numpy()}
-        out_dir = self.root / "data/processed"
-        manifest_path = self.models / "fusion_export.json"
-        outputs = {k: f.loc[mask, [*KEY, TARGET, "bytes_lag_1h"]].rename(columns={"bytes_lag_1h":"previous_hour"}).copy()
-                   for k, mask in splits.items()}
-        timing = []
-        for arch, config in frozen["architectures"].items():
-            spec = Candidate(**config["spec"])
-            available = data.available(spec.window)
-            for mode, fit_mask, names in [("pre_holdout", train & ~splits["holdout"], ["holdout"]),
-                                          ("full_train", train, ["validation", "test"])]:
-                fit = np.flatnonzero(fit_mask & available)
-                assert len(fit) and all(f.loc[fit, "target_time"].max() < outputs[k].target_time.min() for k in names)
-                for seed in SEEDS:
-                    net = new_model(arch, spec, seed, self.device)
-                    epochs = config["epochs"][str(seed)]
-                    signature = dict(protocol=self.protocol, architecture=arch, spec=config["spec"], seed=seed,
-                                     fit=mode, epochs=epochs)
-                    token = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
-                    weights = self.models / "weights" / f"{arch}_{seed}_{mode}_{token}.pt"
-                    if weights.exists():
-                        saved = torch.load(weights, map_location=self.device, weights_only=True)
-                        assert saved["signature"] == signature
-                        net.load_state_dict(saved["weights"])
-                        seconds = saved["fit_seconds"]
-                    else:
-                        optimizer = torch.optim.Adam(net.parameters(), lr=spec.lr)
-                        rng = np.random.default_rng(seed)
-                        start = perf_counter()
-                        for _ in range(epochs):
-                            train_epoch(net, optimizer, data, fit, spec, rng, self.batch, self.device)
-                        if self.device.type == "cuda":
-                            torch.cuda.synchronize(self.device)
-                        seconds = perf_counter() - start
-                        atomic_write(weights, lambda p: torch.save(dict(weights=net.state_dict(), signature=signature,
-                                                                         fit_seconds=seconds), p))
-                    for name in names:
-                        out = outputs[name]
-                        mask = available[out.index]
-                        idx = out.index.to_numpy()[mask]
-                        col = f"{arch}_seed_{seed}"
-                        out[f"{arch}_available"] = mask
-                        out[col] = out.previous_hour.astype(float)
-                        start = perf_counter()
-                        out.loc[mask, col] = predict(net, data, idx, spec, self.batch, self.device) * GB
-                        timing.append(dict(architecture=arch, seed=seed, split=name, fit=mode, epochs=epochs,
-                                           fit_seconds=seconds, prediction_rows=len(idx),
-                                           predict_seconds=perf_counter()-start, checkpoint=weights.name))
-            for out in outputs.values():
-                cols = [f"{arch}_seed_{s}" for s in SEEDS]
-                out[f"{arch}_ensemble"] = out[cols].mean(axis=1)
-                out.loc[~out[f"{arch}_available"], f"{arch}_ensemble"] = out.previous_hour
-        coverage = []
-        # The manifest is the completion marker for this group of exports.
-        manifest_path.unlink(missing_ok=True)
-        files = {}
-        for name, out in outputs.items():
-            out["rnn_available"] = out.lstm_available & out.gru_available
-            assert np.isfinite(out.select_dtypes("number")).all().all() and not out.duplicated(KEY).any()
-            path = out_dir / f"recurrent_fusion_{name}_predictions.parquet"
-            files[name] = path.name
-            atomic_write(path, lambda p: out.to_parquet(p, index=False))
-            coverage.append(dict(split=name, rows=len(out), lstm_available=int(out.lstm_available.sum()),
-                                 gru_available=int(out.gru_available.sum()), both_available=int(out.rnn_available.sum())))
-        self.report("timing", [pd.DataFrame(timing)])
-        report = self.report("coverage", [pd.DataFrame(coverage)])
-        save_json(manifest_path, dict(config=frozen, files=files, keys=KEY, unit="bytes",
-                                      availability="per-architecture mask; rnn_available requires both",
-                                      holdout_fit_end_exclusive=self.fusion_start.isoformat()))
-        return report

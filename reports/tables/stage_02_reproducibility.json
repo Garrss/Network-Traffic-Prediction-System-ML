@@ -1,0 +1,16 @@
+{
+  "rows": 1877363,
+  "institutions": 283,
+  "original_columns": 24,
+  "new_columns": 23,
+  "only_removed": "id_time",
+  "exact_match_all_common_columns": true,
+  "same_row_order": true,
+  "split_counts": {
+    "train": 1316064,
+    "test": 280826,
+    "validation": 280473
+  },
+  "original_sha256_before_and_after": "2af5e1ff9fbff75dac44a0974cd15d8cb61cc4503b6a495e7c1d534f488dc7c1",
+  "new_sha256": "dbdb4748643dc0322ddf790efde039a825e9667333e93585e1002779b7ebb69f"
+}
