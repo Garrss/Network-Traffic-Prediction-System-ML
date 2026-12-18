@@ -48,19 +48,19 @@ The export handoff is 07 F-Export → 08 V1–V12 and H1–H3 → 07 T1–T4 →
 | 07 | [data/processed/fixed_fusion_50_50/export_manifest.json](data/processed/fixed_fusion_50_50/export_manifest.json) | `8bde9a0e2b00a066a50d6b335a52c2d41f30327e5961e9955e9410c91bd60016` |
 | 07 | [data/processed/fixed_fusion_50_50/test_operational_with_hybrid.parquet](data/processed/fixed_fusion_50_50/test_operational_with_hybrid.parquet) | `4e3741b74831675bb3eb4daa46cf13d118e45fa41cb8e548417a5039971dd18d` |
 | 07 | [data/processed/fixed_fusion_50_50/test_operational_with_hybrid_manifest.json](data/processed/fixed_fusion_50_50/test_operational_with_hybrid_manifest.json) | `ec0249b438ccff12099c209be8d49d4193958f1f86ba0f76663a0371c744edc5` |
-| 08 notebook | [notebooks/08_lstm_xgboost_fusion.ipynb](notebooks/08_lstm_xgboost_fusion.ipynb) | `c8c4c2fe6ac761b1e9b9d0780c727e10c9c837fe5a96db9e77bec9d838f05575` |
+| 08 notebook | [notebooks/08_lstm_xgboost_fusion.ipynb](notebooks/08_lstm_xgboost_fusion.ipynb) | `3294486beacbaf98ff19267eb23fcf79b63ea4b0075cea6552250caaf50027af` |
 | 08 | [reports/tables/fixed_fusion_50_50/validation_common_scores_with_gru.csv](reports/tables/fixed_fusion_50_50/validation_common_scores_with_gru.csv) | `b9fc3f2ca9dc124a9b1365bb5397d8533345e53ef13070714131949512b6ed2a` |
 | 08 | [reports/tables/fixed_fusion_50_50/validation_decision.json](reports/tables/fixed_fusion_50_50/validation_decision.json) | `19680d67cb2d72d27473afd0a848e4f765c999790161ceda6d746a8690d8999f` |
 | 08 | [reports/tables/fixed_fusion_50_50/validation_decision_with_hybrid.json](reports/tables/fixed_fusion_50_50/validation_decision_with_hybrid.json) | `e900ba55f9da19a8a2d887b752fe9101fd5ad9b5b54822a2ad7c15a5d5f8d471` |
 | 08 | [data/processed/fixed_fusion_50_50/validation_operational_predictions.parquet](data/processed/fixed_fusion_50_50/validation_operational_predictions.parquet) | `d9859509f81b42a07221c3b64a0fefd21b883a82c34234c90438d055ba1e1f32` |
 | 08 | [data/processed/fixed_fusion_50_50/hybrid_train_p95.parquet](data/processed/fixed_fusion_50_50/hybrid_train_p95.parquet) | `d39aa7a7f209dd09fd81b3180b92403e7b147fdca1b2e8d515f91d74fe24871c` |
-| 09 notebook | [notebooks/09_test_evaluation.ipynb](notebooks/09_test_evaluation.ipynb) | `3dfb326fa0ad61b2a9427bd3df70793b5a0b3d8907a3c414dc8394ace732d16c` |
+| 09 notebook | [notebooks/09_test_evaluation.ipynb](notebooks/09_test_evaluation.ipynb) | `aee577acb00cebdcc66cb2dd9a5194809c6a6daee8a98ab24439b87d003de457` |
 | 09 | [reports/tables/fixed_fusion_test/shared_scores.csv](reports/tables/fixed_fusion_test/shared_scores.csv) | `7909dec6a30fb69dc7dc8a55e095d04921b3e09f136e1da780a9531a64d52dbf` |
 | 09 | [reports/tables/fixed_fusion_test/operational_scores.csv](reports/tables/fixed_fusion_test/operational_scores.csv) | `55a98af2d69630aa304a7e2b736253a888c80b3cb76a2b1ba60318ac32d39f2c` |
 | 09 | [reports/tables/fixed_fusion_test/paired_intervals.csv](reports/tables/fixed_fusion_test/paired_intervals.csv) | `27de69689acf414e53054a0264619af7a059289c2eee8642d06cb01a183390b5` |
 | 09 | [reports/tables/fixed_fusion_test/test_findings.json](reports/tables/fixed_fusion_test/test_findings.json) | `e9e8940c13d577ed8173ea46153d949f60622d2f3efd53e3eb2a34b01d834a8e` |
 | 09 | [reports/tables/fixed_fusion_test/post_hoc/test_findings.json](reports/tables/fixed_fusion_test/post_hoc/test_findings.json) | `ffc95654e12c4529ff0c9458bc46ad881d1f9b3ecef94d5576b97218cea5d909` |
-| 10 notebook | [notebooks/10_bandwidth_simulation.ipynb](notebooks/10_bandwidth_simulation.ipynb) | `1b4ddc9367bc6cf40b935d082565f59fef117eaf6ba2dd8e9e513a6825c34b75` |
+| 10 notebook | [notebooks/10_bandwidth_simulation.ipynb](notebooks/10_bandwidth_simulation.ipynb) | `87f10c8c57be1e7bf1da73d2bc3e8f4f17e5d2ba42601545c1e00703dca7310a` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/sha256.json](reports/tables/bandwidth_reservations_t4/v1_snapshot/sha256.json) | `64168e9b3143ce414bff6aee4440962f1c5182886a3d84b94e572c0a09f676c0` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/allocation_plan.json](reports/tables/bandwidth_reservations_t4/v1_snapshot/allocation_plan.json) | `5b520cd5d848f942a544c75cfe0d950bccb08620e417b0da366e0adf19af8fbc` |
 | 10 v1 archive | [reports/tables/bandwidth_reservations_t4/v1_snapshot/test_allocation_scores.csv](reports/tables/bandwidth_reservations_t4/v1_snapshot/test_allocation_scores.csv) | `602fde554a9156f9ce992b381cfbfbb75305fe400085b72f97d2af80d9200df7` |
