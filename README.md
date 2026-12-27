@@ -14,7 +14,7 @@ Start with the [notebook and artifact index](ARTIFACT_INDEX.md) for the full exp
 | `data/processed/` | Prepared data, features, predictions, frozen exports and snapshots | Directory structure only |
 | `src/` | Python code shared across experiments and simulations | Tracked |
 | `models/` | Stage 06 XGBoost models and Stage 07 recurrent checkpoints, with their run configurations | Directory structure only |
-| `reports/figures/` | Selected figures for the thesis | Tracked |
+| `reports/figures/` | EDA figures from Stage 03, post-hoc test figures from Stage 09 and reservation figures from Stage 10 | Tracked |
 | `reports/tables/` | Model evaluation, reservation experiments, timing results and the Stage 01–02 reproducibility record | Intended for Git |
 
 ## Run the data loading notebook
@@ -53,7 +53,7 @@ python src/prepare_reference.py
 | `data/processed/calendar_by_date.csv` | One row per listed Czech local date, with separate source flags for weekends and holidays. |
 | `data/processed/validation_baselines.parquet` | One row per validation institution and target hour, with observed bytes and three historical forecasts in bytes. Missing forecasts are retained. |
 | [Validation baseline scores](reports/tables/validation_baselines.csv) | Availability by method and scores on shared targets, in decimal GB per hourly target. |
-| [Volume distributions](reports/figures/distribution-plots.png), [calendar profiles](reports/figures/calendar-profiles.png), [four-week series](reports/figures/traffic-timeline.png), [weekly relative traffic](reports/figures/weekly-relative-traffic.png), [protocol mix](reports/figures/protocol-mix.png), [aggregate profiles](reports/figures/aggregate-profiles.png), [lag correlations](reports/figures/lag-correlations.png) | Training EDA figures exported from the saved notebook by the [reference script](src/prepare_reference.py). |
+| [Volume distributions](reports/figures/distribution-plots.png), [calendar profiles](reports/figures/calendar-profiles.png), [four-week series](reports/figures/traffic-timeline.png), [weekly relative traffic](reports/figures/weekly-relative-traffic.png), [protocol mix](reports/figures/protocol-mix.png), [aggregate profiles](reports/figures/aggregate-profiles.png), [lag correlations](reports/figures/lag-correlations.png) | Stage 03 saves these plots directly. Copies can also be exported from the saved notebook by the [reference script](src/prepare_reference.py). |
 
 ## Stage 02 Parquet versions and reproducibility
 
