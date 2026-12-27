@@ -1,0 +1,408 @@
+{
+  "scenarios": [
+    {
+      "population": "shared",
+      "limit": 0.05,
+      "winner": "fusion",
+      "calibration": 0.04866704887487459,
+      "validation": 0.045303722676601564,
+      "targets": 278610,
+      "busyTargets": 10587,
+      "rows": [
+        {
+          "policy": "fusion",
+          "rate": 0.05144108251677973,
+          "busyRate": 0.3172759044110702,
+          "reserved": 1368877.0232798096,
+          "waste": 907296.4199445847,
+          "shortfall": 7044.04673303615,
+          "busyShortfall": 4829.220438991956,
+          "margin": "multiplier",
+          "parameter": 2,
+          "gamma": 0
+        },
+        {
+          "policy": "fusion_floor",
+          "rate": 0.051053443882129144,
+          "busyRate": 0.3074525361292151,
+          "reserved": 1373179.1770757618,
+          "waste": 911334.8065180964,
+          "shortfall": 6780.279510595572,
+          "busyShortfall": 4569.154385566917,
+          "margin": "multiplier",
+          "parameter": 2,
+          "gamma": 0.5
+        },
+        {
+          "policy": "hybrid",
+          "rate": 0.05060837730160439,
+          "busyRate": 0.29574005856238783,
+          "reserved": 1397646.4469226215,
+          "waste": 935611.7346842162,
+          "shortfall": 6589.937829855906,
+          "busyShortfall": 4378.812704827253,
+          "margin": "multiplier",
+          "parameter": 2,
+          "gamma": 0
+        },
+        {
+          "policy": "xgboost",
+          "rate": 0.007268224399698504,
+          "busyRate": 0.10900160574289222,
+          "reserved": 1919532.6406980956,
+          "waste": 1460026.2206686675,
+          "shortfall": 9118.230038833208,
+          "busyShortfall": 3268.9804019014427,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "lstm",
+          "rate": 0.006952370697390618,
+          "busyRate": 0.10087843581751205,
+          "reserved": 2096383.2366565731,
+          "waste": 1637233.0142931906,
+          "shortfall": 9474.427704878328,
+          "busyShortfall": 3289.4991200615996,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "persistence",
+          "rate": 0.0067262481605111085,
+          "busyRate": 0.09483328610560121,
+          "reserved": 2176197.1272043814,
+          "waste": 1715992.7361671273,
+          "shortfall": 8420.259031006759,
+          "busyShortfall": 2734.8251541904597,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "static",
+          "rate": 0.009418183123362405,
+          "busyRate": 0.2478511381883442,
+          "reserved": 2135519.660230673,
+          "waste": 1669686.3133500111,
+          "shortfall": 2791.303187598925,
+          "busyShortfall": 2791.303187598925,
+          "margin": "train_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        }
+      ]
+    },
+    {
+      "population": "operational",
+      "limit": 0.05,
+      "winner": "fusion",
+      "calibration": 0.04866704887487459,
+      "validation": 0.045303722676601564,
+      "targets": 280826,
+      "busyTargets": 10679,
+      "rows": [
+        {
+          "policy": "fusion",
+          "rate": 0.05168680962588934,
+          "busyRate": 0.31566626088585076,
+          "reserved": 1369454.7370213573,
+          "waste": 907752.8947765569,
+          "shortfall": 7053.1026340498265,
+          "busyShortfall": 4833.737535102031,
+          "margin": "multiplier",
+          "parameter": 2,
+          "gamma": 0
+        },
+        {
+          "policy": "fusion_floor",
+          "rate": 0.05129154707897417,
+          "busyRate": 0.3058338795767394,
+          "reserved": 1373756.8908471982,
+          "waste": 911791.2813694126,
+          "shortfall": 6789.335401064249,
+          "busyShortfall": 4573.671473992991,
+          "margin": "multiplier",
+          "parameter": 2,
+          "gamma": 0.5
+        },
+        {
+          "policy": "xgboost",
+          "rate": 0.007214431712163404,
+          "busyRate": 0.10815619440022474,
+          "reserved": 1924208.1236821716,
+          "waste": 1464572.9820450586,
+          "shortfall": 9119.803241737174,
+          "busyShortfall": 3270.55360480541,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "persistence",
+          "rate": 0.006676732211404927,
+          "busyRate": 0.09410993538720853,
+          "reserved": 2181501.1752132755,
+          "waste": 1721168.0596106607,
+          "shortfall": 8421.8292762354,
+          "busyShortfall": 2736.3953994190997,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "static",
+          "rate": 0.009468496506733707,
+          "busyRate": 0.2489933514374005,
+          "reserved": 2137507.569181624,
+          "waste": 1671546.596188235,
+          "shortfall": 2793.971885461425,
+          "busyShortfall": 2793.971885461425,
+          "margin": "train_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        }
+      ]
+    },
+    {
+      "population": "shared",
+      "limit": 0.01,
+      "winner": "xgboost",
+      "calibration": 0.01005446466962878,
+      "validation": 0.006206886515120645,
+      "targets": 278610,
+      "busyTargets": 10587,
+      "rows": [
+        {
+          "policy": "fusion",
+          "rate": 0.0071497792613330466,
+          "busyRate": 0.1058845754226882,
+          "reserved": 1975949.7815782223,
+          "waste": 1516582.5596922613,
+          "shortfall": 9257.428182300191,
+          "busyShortfall": 3293.3245065250103,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "fusion_floor",
+          "rate": 0.007225153440292883,
+          "busyRate": 0.09965051478228015,
+          "reserved": 1928994.0130080269,
+          "waste": 1469573.896948833,
+          "shortfall": 9204.534009066778,
+          "busyShortfall": 2963.412459111352,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 1
+        },
+        {
+          "policy": "hybrid",
+          "rate": 0.007235921180144288,
+          "busyRate": 0.09993388117502598,
+          "reserved": 1928873.242784455,
+          "waste": 1469457.8164791823,
+          "shortfall": 9209.223762988426,
+          "busyShortfall": 2968.1054105461903,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "xgboost",
+          "rate": 0.007268224399698504,
+          "busyRate": 0.10900160574289222,
+          "reserved": 1919532.6406980956,
+          "waste": 1460026.2206686675,
+          "shortfall": 9118.230038833208,
+          "busyShortfall": 3268.9804019014427,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "lstm",
+          "rate": 0.006952370697390618,
+          "busyRate": 0.10087843581751205,
+          "reserved": 2096383.2366565731,
+          "waste": 1637233.0142931906,
+          "shortfall": 9474.427704878328,
+          "busyShortfall": 3289.4991200615996,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "persistence",
+          "rate": 0.0067262481605111085,
+          "busyRate": 0.09483328610560121,
+          "reserved": 2176197.1272043814,
+          "waste": 1715992.7361671273,
+          "shortfall": 8420.259031006759,
+          "busyShortfall": 2734.8251541904597,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "static",
+          "rate": 0.009418183123362405,
+          "busyRate": 0.2478511381883442,
+          "reserved": 2135519.660230673,
+          "waste": 1669686.3133500111,
+          "shortfall": 2791.303187598925,
+          "busyShortfall": 2791.303187598925,
+          "margin": "train_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        }
+      ]
+    },
+    {
+      "population": "operational",
+      "limit": 0.01,
+      "winner": "xgboost",
+      "calibration": 0.01005446466962878,
+      "validation": 0.006206886515120645,
+      "targets": 280826,
+      "busyTargets": 10679,
+      "rows": [
+        {
+          "policy": "fusion",
+          "rate": 0.007096921225242677,
+          "busyRate": 0.10506601741736117,
+          "reserved": 1980906.8069178234,
+          "waste": 1521410.7660366774,
+          "shortfall": 9258.903997703972,
+          "busyShortfall": 3294.8003219287934,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "fusion_floor",
+          "rate": 0.007171700626010412,
+          "busyRate": 0.09888566345163405,
+          "reserved": 1933736.6810229127,
+          "waste": 1474187.812697709,
+          "shortfall": 9206.076553646513,
+          "busyShortfall": 2964.9550036910887,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 1
+        },
+        {
+          "policy": "xgboost",
+          "rate": 0.007214431712163404,
+          "busyRate": 0.10815619440022474,
+          "reserved": 1924208.1236821716,
+          "waste": 1464572.9820450586,
+          "shortfall": 9119.803241737174,
+          "busyShortfall": 3270.55360480541,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "persistence",
+          "rate": 0.006676732211404927,
+          "busyRate": 0.09410993538720853,
+          "reserved": 2181501.1752132755,
+          "waste": 1721168.0596106607,
+          "shortfall": 8421.8292762354,
+          "busyShortfall": 2736.3953994190997,
+          "margin": "residual_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        },
+        {
+          "policy": "static",
+          "rate": 0.009468496506733707,
+          "busyRate": 0.2489933514374005,
+          "reserved": 2137507.569181624,
+          "waste": 1671546.596188235,
+          "shortfall": 2793.971885461425,
+          "busyShortfall": 2793.971885461425,
+          "margin": "train_quantile",
+          "parameter": 0.99,
+          "gamma": 0
+        }
+      ]
+    }
+  ],
+  "matched": [
+    {
+      "policy": "fusion",
+      "limit": 0.05,
+      "waste": 288280.3084479519
+    },
+    {
+      "policy": "fusion",
+      "limit": 0.01,
+      "waste": 1234437.835090078
+    },
+    {
+      "policy": "fusion_floor",
+      "limit": 0.05,
+      "waste": 286899.55439868843
+    },
+    {
+      "policy": "fusion_floor",
+      "limit": 0.01,
+      "waste": 1194763.2468941517
+    },
+    {
+      "policy": "hybrid",
+      "limit": 0.05,
+      "waste": 288152.6249949254
+    },
+    {
+      "policy": "hybrid",
+      "limit": 0.01,
+      "waste": 1192794.9347151
+    },
+    {
+      "policy": "lstm",
+      "limit": 0.05,
+      "waste": 304512.7464223865
+    },
+    {
+      "policy": "lstm",
+      "limit": 0.01,
+      "waste": 1305876.7952741715
+    },
+    {
+      "policy": "persistence",
+      "limit": 0.05,
+      "waste": 349644.7009489863
+    },
+    {
+      "policy": "persistence",
+      "limit": 0.01,
+      "waste": 1364273.7703094517
+    },
+    {
+      "policy": "static",
+      "limit": 0.05,
+      "waste": 865084.5846619413
+    },
+    {
+      "policy": "static",
+      "limit": 0.01,
+      "waste": 1636184.5470917507
+    },
+    {
+      "policy": "xgboost",
+      "limit": 0.05,
+      "waste": 283193.3139648732
+    },
+    {
+      "policy": "xgboost",
+      "limit": 0.01,
+      "waste": 1190896.9831268545
+    }
+  ]
+}

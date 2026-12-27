@@ -1,0 +1,48 @@
+/* CESNET · Token reference v1.0 · Figma 230:354 */
+@theme static {
+  --breakpoint-desktop: 87.5rem;
+  --breakpoint-sidebar: 74rem;
+  --color-page: #101010;
+  --color-sidebar: #0a0a0a;
+  --color-panel: #1c1a1a;
+  --color-input: #292524;
+  --color-selected: #291611;
+  --color-line-control: #989797;
+  --color-focus: #ffcaaf;
+  --color-main: #f8f6f5;
+  --color-support: #beb7b4;
+  --color-highlight: #ffae87;
+  --color-inverse: #ffffff;
+  --color-action: #ce3704;
+  --color-action-hover: #b83103;
+  --color-prediction: #ff5724;
+
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-control: 0.875rem;
+  --text-control--line-height: 1.25rem;
+  --text-control--font-weight: 700;
+  --text-subtitle: 1.125rem;
+  --text-subtitle--line-height: 1.5rem;
+  --text-subtitle--font-weight: 700;
+  --text-heading: 1.625rem;
+  --text-heading--line-height: 2.125rem;
+  --text-heading--font-weight: 700;
+  --text-display: 2.25rem;
+  --text-display--line-height: 2.875rem;
+  --text-display--font-weight: 700;
+  --text-metric: 1.5rem;
+  --text-metric--line-height: 2rem;
+  --text-metric--font-weight: 700;
+
+  --spacing: 0.25rem;
+  --spacing-touch: 2.75rem;
+  --spacing-inset: 1rem;
+  --spacing-related: 0.5rem;
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-panel: 1rem;
+}

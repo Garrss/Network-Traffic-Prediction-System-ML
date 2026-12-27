@@ -1,0 +1,128 @@
+import { Icon } from '@/app/Icon'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { pages, type DashboardPage } from './navigation'
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span aria-hidden="true" className="grid size-9 place-items-center rounded-[10px] bg-action text-metric text-page">C</span>
+      <div>
+        <div className="text-base leading-5 font-bold">CESNET</div>
+        <div className="text-[10px] leading-4 tracking-[0.12em] text-support">TRAFFIC LAB</div>
+      </div>
+    </div>
+  )
+}
+
+function Navigation({ page, compact = false }: { page: DashboardPage; compact?: boolean }) {
+  return (
+    <nav aria-label="Dashboard" className={compact ? 'grid grid-cols-4 gap-2' : 'grid gap-2'}>
+      {pages.map(item => (
+        <a key={item.id} href={'#' + item.id}
+          aria-current={page.id === item.id ? 'page' : undefined}
+          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'px-3 sidebar:px-2 desktop:px-3'}`}>
+          <Icon name={item.id} />
+          {item.title}
+        </a>
+      ))}
+      {!compact && page.id !== 'prediction-playground' && (
+        <a href="#prediction-playground"
+          className="mt-2.5 flex min-h-touch items-center justify-center rounded-[10px] border border-highlight/50 bg-selected text-control text-highlight hover:border-highlight">
+          Open in Playground
+        </a>
+      )}
+    </nav>
+  )
+}
+
+function MobileMenu({ page }: { page: DashboardPage }) {
+  const menu = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const tablet = window.matchMedia('(min-width: 48rem)')
+    const close = () => menu.current?.close()
+    tablet.addEventListener('change', close)
+    window.addEventListener('hashchange', close)
+    return () => {
+      tablet.removeEventListener('change', close)
+      window.removeEventListener('hashchange', close)
+    }
+  }, [])
+
+  return (
+    <div className="md:hidden">
+      <button type="button" aria-haspopup="dialog" aria-controls="mobile-menu"
+        className="form-control cursor-pointer font-bold" onClick={() => menu.current?.showModal()}>
+        Menu
+      </button>
+      <dialog id="mobile-menu" ref={menu} aria-label="Dashboard menu"
+        className="m-auto w-[min(22rem,calc(100%-2rem))] rounded-panel bg-sidebar p-4 text-main backdrop:bg-black/70"
+        onClick={event => {
+          const target = event.target
+          if (target instanceof Element && target.closest('a')) menu.current?.close()
+        }}>
+        <div className="mb-6 flex items-center justify-between">
+          <Brand />
+          <button type="button" onClick={() => menu.current?.close()} className="form-control cursor-pointer">Close</button>
+        </div>
+        <Navigation page={page} />
+      </dialog>
+    </div>
+  )
+}
+
+interface LayoutProps {
+  page: DashboardPage
+  headerAction?: ReactNode
+  children: ReactNode
+}
+
+export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
+  const title = useRef<HTMLHeadingElement>(null)
+  const previous = useRef(page)
+  useEffect(() => {
+    document.title = page.title + ' | CESNET Traffic Lab'
+    if (previous.current !== page) {
+      previous.current = page
+      window.scrollTo(0, 0)
+      title.current?.focus({ preventScroll: true })
+    }
+  }, [page])
+
+  return (
+    <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[clamp(12rem,16vw,14.125rem)_minmax(0,1fr)]">
+      <aside className="bg-sidebar px-4 py-3 md:flex md:items-center md:gap-4 sidebar:sticky sidebar:top-0 sidebar:h-dvh sidebar:flex-col sidebar:items-stretch sidebar:gap-0 sidebar:overflow-y-auto sidebar:px-2.5 sidebar:py-[clamp(1rem,2.3dvh,1.5rem)] desktop:px-3.5">
+        <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1rem,3dvh,2rem)]">
+          <Brand />
+          <MobileMenu page={page} />
+        </div>
+        <div className="hidden flex-1 md:block sidebar:hidden"><Navigation page={page} compact /></div>
+        <div className="hidden sidebar:block"><Navigation page={page} /></div>
+        <div className="mt-auto hidden px-2 pt-8 text-caption sidebar:block">
+          <div className="border-t border-main/15 pt-3 font-bold">CESNET-TimeSeries24</div>
+          <p className="mt-1 text-support">Hourly institution aggregates</p>
+        </div>
+      </aside>
+      <main className="dashboard-content flex min-w-0 flex-1 flex-col">
+        <header>
+          <div className="mb-[var(--header-gap)] flex flex-wrap items-center justify-between gap-2 text-caption text-support">
+            <span>Traffic Lab &nbsp;/&nbsp; {page.title}</span>
+            {page.id === 'bandwidth-simulation' && <span className="font-bold text-highlight">Historical simulation</span>}
+            {page.id === 'model-evaluation' && <span className="font-bold text-highlight">Held-out test</span>}
+            {page.id === 'traffic-forecast' && (
+              <span className="rounded-control bg-selected px-3 py-1 text-highlight">Historical replay</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 ref={title} tabIndex={-1} className="text-display outline-none">{page.title}</h1>
+            {headerAction}
+          </div>
+          <p className="mt-1 text-support desktop:mt-2">{page.description}</p>
+        </header>
+        {children}
+        {page.id === 'prediction-playground' && (
+          <footer className="mt-auto text-right text-caption text-support">CESNET-TimeSeries24</footer>
+        )}
+      </main>
+    </div>
+  )
+}
