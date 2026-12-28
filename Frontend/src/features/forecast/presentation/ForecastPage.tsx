@@ -1,3 +1,4 @@
+import { LoadingPanel } from '@/app/PageState'
 import { MetricRow } from '@/app/MetricRow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { HourlyForecast } from '../domain/forecast'
@@ -34,7 +35,7 @@ export function ForecastPage({ listForecasts }: Props) {
       }}>Retry</button>
     </section>
   )
-  return rows ? <Replay rows={rows} /> : <p role="status" className="panel">Loading forecasts…</p>
+  return rows ? <Replay rows={rows} /> : <LoadingPanel label="Loading forecasts…" />
 }
 
 function Replay({ rows }: { rows: readonly HourlyForecast[] }) {

@@ -1,3 +1,4 @@
+import { PageNotice } from '@/app/PageState'
 import { Icon } from '@/app/Icon'
 import { useEffect, useRef, useState } from 'react'
 import type { Mode, Policy, Population, Report, Scenario } from '../domain/scenario'
@@ -88,7 +89,16 @@ interface Props {
   onChange: (mode: Mode) => void
 }
 
-export function BandwidthPage({ report, population, mode, onChange }: Props) {
+export function BandwidthPage(props: Props) {
+  const { report, population, mode } = props
+  const available = mode === 'matched'
+    ? [0.01, 0.05].every(limit => report.matched.some(row => row.limit === limit && row.policy === 'fusion'))
+    : report.scenarios.some(item => item.population === population && item.limit === mode && item.rows.length)
+  if (!available) return <PageNotice title="Simulation unavailable">This report has no results for the selected scenario.</PageNotice>
+  return <Simulation {...props} />
+}
+
+function Simulation({ report, population, mode, onChange }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [content, setContent] = useState<DialogContent>('scope')
   const matched = mode === 'matched'

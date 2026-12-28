@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { ScenarioMenu, SelectionSummary, type Scenario } from './Scenarios'
+import { transition, type Run } from '../application/run'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { convert, date, time } from '@/features/forecast/application/replay'
 import { columns, features, HOUR, readCSV, toCSV, validate, type Input, type Model } from '../application/input'
 import { predict } from '../application/predict'
@@ -95,6 +97,31 @@ export default function PlaygroundPage({ query }: { query?: string }) {
   const [stamp,setStamp] = useState(fromChart ? new Date(hour).toISOString().slice(0,16) : initial)
   const [file,setFile] = useState<{name:string;input:Input}>()
   const [error,setError] = useState('')
+  const [scenario,setScenario] = useState<Scenario>()
+  const [revision,refresh] = useReducer((n: number) => n + 1, 0)
+  const summary = scenario === 'ready' || scenario === 'gap' || scenario === 'failure'
+  const fileInput = useRef<HTMLInputElement>(null)
+  const selection = useRef<HTMLSelectElement>(null)
+  function review() {
+    setScenario(undefined)
+    requestAnimationFrame(() => (csv ? fileInput.current : selection.current)?.focus())
+  }
+  function selectScenario(next: Scenario) {
+    ++request.current
+    setBusy(false)
+    setFile(undefined)
+    setError('')
+    setScenario(next)
+    refresh()
+    const samples = ['csv','fallback','invalid','weekly']
+    const index = samples.indexOf(next)
+    setCsv(index >= 0)
+    if (index >= 0) sample(index)
+    else {
+      setId(next === 'gap' ? '8' : '128')
+      setStamp(next === 'gap' ? '2024-06-03T12:00' : next === 'empty' ? '2024-07-14T22:00' : initial)
+    }
+  }
   const [busy,setBusy] = useState(false)
   const request = useRef(0)
   const target = Date.parse(stamp+'Z')
@@ -120,22 +147,29 @@ export default function PlaygroundPage({ query }: { query?: string }) {
       ? toCSV(historical('8', Date.parse('2024-06-03T12:00Z')))
       : template
     const lines = text.split('\n')
+    if (i === 3) lines.splice(1,1)
     if (i === 2) {
       const last = lines.pop()!.split(',')
       last[columns.indexOf('n_bytes')] = ''
       lines.push(last.join(','))
     }
-    const name = ['128_complete.csv','8_gap.csv','128_missing.csv'][i]!
+    const name = ['128_complete.csv','8_gap.csv','128_missing.csv','128_weekly.csv'][i]!
     void upload(new File([lines.join('\n')], name, {type:'text/csv'}))
   }
 
   return <>
+    <div className="flex flex-wrap items-center justify-between gap-2">
     <div className="grid w-full max-w-sm grid-cols-2 rounded-control bg-panel" role="group" aria-label="Input source">
       {['Historical Data','Upload CSV'].map((label,i)=>
-        <button key={label} aria-pressed={csv===Boolean(i)} onClick={()=>setCsv(Boolean(i))}
+        <button key={label} aria-pressed={csv===Boolean(i)} onClick={()=>{ if (csv !== Boolean(i) || summary) { setCsv(Boolean(i)); setScenario(undefined) } }}
           className="min-h-touch cursor-pointer rounded-control border-b-2 border-transparent text-control hover:bg-input aria-pressed:border-action aria-pressed:bg-selected aria-pressed:text-highlight">{label}</button>)}
     </div>
-    <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] max-md:gap-4 @min-[43rem]:grid-cols-[1fr_1.12fr]">
+    <ScenarioMenu onSelect={selectScenario} />
+    </div>
+    {summary && input ? <div className="grid min-w-0 grid-cols-1 gap-5 @min-[43rem]:grid-cols-[1fr_1.65fr]">
+      <SelectionSummary input={input} count={validate(input).count} />
+      <Inference key={revision} input={input} csv={false} onReview={review} summary simulateFailure={scenario === 'failure'} />
+    </div> : <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] max-md:gap-4 @min-[43rem]:grid-cols-[1fr_1.12fr]">
       <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)] max-md:gap-4">
         {csv ? <>
           <section className={file ? panel : "rounded-panel border border-highlight/30 bg-selected/50 p-inset text-center max-md:py-6"} onDragOver={e=>e.preventDefault()} onDrop={e=>{
@@ -152,7 +186,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
             <div className={file ? "flex flex-wrap gap-2" : "flex justify-center max-md:mt-4"}>
               <label className={`relative overflow-hidden focus-within:ring-2 focus-within:ring-focus ${file ? secondary+" inline-flex items-center" : "button-primary min-w-44 hover:bg-action-hover"}`}>
                 {busy?'Reading CSV…':file?'Replace File':'Choose CSV'}
-                <input type="file" accept=".csv,text/csv" disabled={busy}
+                <input ref={fileInput} type="file" accept=".csv,text/csv" disabled={busy}
                   className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event=>{
                     const selected = event.target.files?.[0]
                     if (selected) void upload(selected)
@@ -161,7 +195,14 @@ export default function PlaygroundPage({ query }: { query?: string }) {
               </label>
               {file && <button className={secondary} onClick={()=>setFile(undefined)}>Remove file</button>}
             </div>
-            {error && <p className="mt-3 text-highlight" role="alert">{error}</p>}
+            {busy && <button className={secondary+' mt-3'} onClick={()=>{request.current++;setBusy(false)}}>Cancel upload</button>}
+            {busy && <p role="status" className="mt-3 text-support">Checking columns and hourly observations…</p>}
+            {error && <div role="alert" className="mt-4 rounded-card border border-highlight/30 bg-selected p-4 text-left">
+              <h3 className="text-subtitle text-highlight">CSV validation error</h3>
+              <p className="my-2 wrap-anywhere">{error}</p>
+              <p className="text-support">Correct the file and choose it again, or try a valid sample below.</p>
+              <button className={secondary+' mt-3'} onClick={()=>fileInput.current?.click()}>Replace File</button>
+            </div>}
           </section>
           {!file && <section className={panel}>
             <h2 className="mb-3 text-subtitle">Try a sample file</h2>
@@ -170,13 +211,13 @@ export default function PlaygroundPage({ query }: { query?: string }) {
         </> : <section className={panel}>
           <h2 className="mb-3 text-subtitle">Historical selection</h2>
           <label className="grid gap-1 text-support">Institution
-            <select className="form-control" value={id} onChange={e=>setId(e.target.value)}>
+            <select ref={selection} className="form-control" value={id} onChange={e=>setId(e.target.value)}>
               {institutions.map(k=><option key={k} value={k}>Institution {k}</option>)}
             </select>
           </label>
           <div className="my-3 flex flex-wrap gap-3 text-support">
             <label className="grid min-w-[9rem] flex-1 gap-1">Target date
-              <input type="date" className="form-control w-full min-w-0" min="2024-06-02" max="2024-07-15" value={stamp.split('T')[0]} onChange={e=>setStamp(e.target.value+'T'+stamp.split('T')[1])} />
+              <input type="date" className="form-control w-full min-w-0" min="2024-06-02" max="2024-07-14" value={stamp.split('T')[0]} onChange={e=>setStamp(e.target.value+'T'+stamp.split('T')[1])} />
             </label>
             <label className="grid gap-1">Hour · UTC
               <select className="form-control" value={stamp.split('T')[1]} onChange={e=>setStamp(stamp.split('T')[0]+'T'+e.target.value)}>
@@ -191,31 +232,45 @@ export default function PlaygroundPage({ query }: { query?: string }) {
         </section>}
         {input && input.rows.length>0 && <Preview input={input} />}
       </div>
-      {input ? <Inference key={csv?'csv'+request.current:id+stamp} input={input} csv={csv} /> :
+      {input ? <Inference onReview={review} key={csv?'csv'+request.current:id+stamp} input={input} csv={csv} /> :
         csv ? <Template /> : <p className={panel} role="status">Choose a valid date and hour.</p>}
-    </div>
+    </div>}
     <p className="text-caption text-support">{csv?'Files stay in your browser. Calendar flags use the CESNET dataset period.':'Observed traffic stays hidden until you reveal it.'}</p>
   </>
 }
 
-function Inference({input,csv}:{input:Input;csv:boolean}) {
+interface InferenceProps {
+  input: Input
+  csv: boolean
+  summary?: boolean
+  simulateFailure?: boolean
+  onReview: () => void
+}
+
+function Inference({input,csv,summary,simulateFailure,onReview}:InferenceProps) {
   const check = validate(input)
-  const [choice,setChoice] = useState<Model>('Auto')
-  const [running,setRunning] = useState(false)
-  const [result,setResult] = useState<ReturnType<typeof predict>>()
-  const [failure,setFailure] = useState('')
+  const initialRun: Run = simulateFailure
+    ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run the local model.' }
+    : { status: 'ready', choice: 'Auto' }
+  const [run,dispatch] = useReducer(transition, initialRun)
+  const { choice, status } = run
+  const running = status === 'running'
+  const result = status === 'complete' ? run.result : undefined
+  const failure = status === 'failed' ? run.message : ''
   const full = check.count===24
   const model = choice==='Auto' ? full?'Fusion 50/50':'XGBoost Fallback' : choice
   const unavailable = !csv && observed(input)===undefined ? 'No historical target available. Choose a different hour.' : check.error
   useEffect(()=>{
     if(!running || unavailable) return
     const task = window.setTimeout(()=>{
-      try {setResult(predict(features(input),check.sequence,choice))}
-      catch(err){setFailure((err as Error).message)}
-      finally {setRunning(false)}
+      try {
+        dispatch({type:'success',result:predict(features(input),check.sequence,choice)})
+      } catch(err) {
+        dispatch({type:'failure',message:err instanceof Error ? err.message : 'Unable to run the selected model.'})
+      }
     },50)
     return ()=>window.clearTimeout(task)
-  },[running,choice,input])
+  },[running,choice,input,unavailable])
   const vector = unavailable ? undefined : features(input)
   const missing = vector?.filter(Number.isNaN).length ?? 0
   const checks = [
@@ -226,6 +281,31 @@ function Inference({input,csv}:{input:Input;csv:boolean}) {
     ['Previous hour',check.previous?'Available':'Missing'],
     ['LSTM window',check.count+' / 24 hours'],
   ]
+  const actions = <div className="flex flex-wrap gap-3 max-sm:flex-col">
+    {running ? <button className={secondary} onClick={()=>dispatch({type:'cancel'})}>Cancel</button> :
+      <button className={summary?'button-primary md:min-w-44':'button-primary grow'} onClick={()=>dispatch({type:'start'})}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 2.5 13 8l-9 5.5Z" /></svg>
+        {failure?'Retry Inference':result?'Run Again':'Run Inference'}
+      </button>}
+    {!running && <button className={secondary} onClick={onReview}>{csv?'Review File':'Review Selection'}</button>}
+  </div>
+  const progress = running ? <div role="status" className="mb-4 flex items-center gap-3 text-highlight">
+    <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-highlight border-r-transparent motion-safe:animate-spin" />
+    Running inference… {model}
+  </div> : failure ? <p role="alert" className="mb-4 text-highlight">{failure}</p> :
+    status === 'cancelled' ? <p role="status" className="mb-4 text-support">Inference cancelled. Your input is unchanged.</p> : null
+
+  if (summary && !unavailable) return <section className={panel+' flex flex-col gap-5 md:min-h-[400px] md:p-6'}>
+    <strong className="self-start rounded-control bg-selected px-6 py-1 text-caption uppercase text-highlight">
+      {running?'Running':failure?'Failed':result?'Complete':status === 'cancelled'?'Cancelled':full?'Ready':'Fallback'}
+    </strong>
+    {result ? <Result result={result} actual={observed(input)} /> : <div>
+      <h2 className="text-metric">{failure?'Inference failed':running?'Running inference':full?'Model available':'XGBoost Fallback'}</h2>
+      <p className="mt-3 text-support">{full?'Fusion 50/50 uses the LSTM ensemble and XGBoost.':'The LSTM needs 24 consecutive hours. XGBoost can use this history.'}</p>
+    </div>}
+    <div className="mt-auto">{progress}{actions}</div>
+  </section>
+
   return <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)]">
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -238,19 +318,20 @@ function Inference({input,csv}:{input:Input;csv:boolean}) {
         </div>)}
       </dl>
       <p role="status" className="text-caption text-highlight">{unavailable || (missing ? 'XGBoost · '+missing+' of 25 features missing. The model uses its trained defaults.' : 'XGBoost · 25 features available')}</p>
+      {unavailable && <button className={secondary+' mt-3'} onClick={onReview}>{csv?'Review File':'Review Selection'}</button>}
     </section>
     {!unavailable && <section className="rounded-panel border border-highlight/30 bg-selected/60 p-inset">
       <label className="flex flex-wrap items-center justify-between gap-2 text-control text-highlight">
         {running ? 'Running inference…' : result ? 'Model used' : failure ? 'Inference failed' : 'Ready for inference'}
-        <select aria-label="Model" className="form-control" value={choice} disabled={running} onChange={e=>{setChoice(e.target.value as Model);setResult(undefined);setFailure('')}}>
+        <select aria-label="Model" className="form-control" value={choice} disabled={running} onChange={e=>{dispatch({type:'choose',choice:e.target.value as Model})}}>
           {modes.map(m=><option key={m} disabled={!full&&(m==='Fusion 50/50'||m==='LSTM ensemble')}>{m}</option>)}
         </select>
       </label>
       <h2 className="mt-3 text-subtitle text-highlight">{model}</h2>
       <p className="my-2 text-support">{!full?'The LSTM needs 24 consecutive hours. XGBoost handles gaps in the window.':model==='Fusion 50/50'?'LSTM and XGBoost each contribute 50%. All 24 hourly values are available.':'All 24 hourly values are available.'}</p>
-      {failure && <p role="alert">{failure}</p>}
-      {!result && <button className="button-primary w-full" disabled={running} onClick={()=>{setFailure('');setRunning(true)}}>{running?'Running inference…':failure?'Retry Inference':'Run Inference'}</button>}
+      {progress}
+      {!result && actions}
     </section>}
-    {result && <Result result={result} actual={csv?undefined:observed(input)} />}
+    {result && <><Result result={result} actual={csv?undefined:observed(input)} />{actions}</>}
   </div>
 }

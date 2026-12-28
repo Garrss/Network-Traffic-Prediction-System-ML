@@ -19,3 +19,22 @@ Lima frame dibuka di kanvas Figma melalui browser. Kuota plugin membatasi pengam
 ## Batas audit
 
 Pengujian lebar tidak menunjukkan tingkat kemiripan visual. Varian lain, termasuk loading, error, fallback, hasil prediksi, dialog dan semua ukuran tablet serta laptop belum dicocokkan satu per satu dengan Figma. Kesamaan aset dan tipografi belum terverifikasi sepenuhnya. DM Sans masih dimuat melalui Google Fonts dengan system-ui sebagai cadangan. Instalasi lokal gagal karena DNS npm dan tidak ada salinan di cache.
+
+## Pembaruan tahap 9.1 — UI States
+
+Layar Historical ready yang tercatat belum tersedia pada tahap 9 kini dapat dibuka melalui Prediction Playground → All scenarios. Pemilihan skenario mengganti input dan hasil aktif. Review Selection membuka kembali formulir dengan institusi dan waktu terpilih.
+
+| Skenario | Hasil yang diharapkan |
+| --- | --- |
+| Historical ready | Ringkasan institusi 128, Fusion, hasil dan opsi membuka nilai aktual |
+| Historical fallback | Institusi 8, riwayat 23 jam dan XGBoost |
+| No historical target | Inferensi diblokir dan pengguna bisa meninjau waktu |
+| Inference failed | Contoh kegagalan berlabel simulasi. Retry menjalankan model lokal |
+| CSV · Fusion ready | Profil dan 25 fitur tersedia |
+| CSV · XGBoost fallback | Tiga fitur hilang, hasil dihitung oleh XGBoost |
+| CSV · Validation error | Baris 169 tidak memiliki n_bytes. File dapat diganti |
+| CSV · Missing weekly lag | Inferensi diblokir karena observasi 168 jam sebelumnya tidak tersedia |
+
+Delapan contoh diuji di browser. Pemeriksaan lebar pada layar pilihan, hasil, dialog dan halaman utama mencakup 320, 390, 640, 768, 1184, 1280 dan 1440 px. Tidak ditemukan overflow horizontal pada tampilan yang diperiksa. Kondisi laporan kosong dan kegagalan memuat modul tidak dipaksakan di browser. Pembatalan inferensi diuji melalui transisi status. Pembatalan hanya dapat menghentikan pekerjaan yang masih menunggu sebelum komputasi sinkron dimulai.
+
+TypeScript, build produksi dan 29 tes lulus. Modul Playground dimuat terpisah dan masih memicu peringatan ukuran Vite. Referensi visual berasal dari tahap 9 karena kuota plugin Figma habis. Alur menggunakan model serta data lokal dan belum terhubung ke backend.

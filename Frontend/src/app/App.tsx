@@ -1,3 +1,4 @@
+import { LoadingPanel, PageBoundary } from './PageState'
 import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import { BandwidthPage, PopulationSelector } from '@/features/bandwidth/presentation/BandwidthPage'
 import type { Mode, Population } from '@/features/bandwidth/domain/scenario'
@@ -27,15 +28,17 @@ export function App() {
   return (
     <DashboardLayout page={page} headerAction={simulation && mode !== 'matched' &&
       <PopulationSelector value={population} onChange={setPopulation} />}>
-      {page.id === 'traffic-forecast' ? (
-        <ForecastPage listForecasts={listForecasts} />
-      ) : page.id === 'model-evaluation' ? (
-        <EvaluationPage report={evaluation} />
-      ) : simulation ? (
-        <BandwidthPage report={bandwidth} population={population} mode={mode} onChange={setMode} />
-      ) : (
-        <Suspense fallback={<p role="status">Loading models…</p>}><PlaygroundPage key={hash} query={hash.split('?')[1]} /></Suspense>
-      )}
+      <PageBoundary key={hash} title={page.title}>
+        {page.id === 'traffic-forecast' ? (
+          <ForecastPage listForecasts={listForecasts} />
+        ) : page.id === 'model-evaluation' ? (
+          <EvaluationPage report={evaluation} />
+        ) : simulation ? (
+          <BandwidthPage report={bandwidth} population={population} mode={mode} onChange={setMode} />
+        ) : (
+          <Suspense fallback={<LoadingPanel label="Loading models…" />}><PlaygroundPage query={hash.split('?')[1]} /></Suspense>
+        )}
+      </PageBoundary>
     </DashboardLayout>
   )
 }

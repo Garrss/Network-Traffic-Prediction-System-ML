@@ -1,3 +1,4 @@
+import { PageNotice } from '@/app/PageState'
 import { MetricRow } from '@/app/MetricRow'
 import { compare } from '../application/compare'
 import type { Evaluation, Interval, Population, Score } from '../domain/evaluation'
@@ -206,6 +207,9 @@ function PairedIntervals({ report }: { report: Evaluation }) {
 
 export function EvaluationPage({ report }: { report: Evaluation }) {
   const { shared, cpu } = report
+  if (!shared.scores.length || !report.operational.scores.length || !report.intervals.length) {
+    return <PageNotice title="Evaluation data unavailable">The evaluation report is incomplete. Scores cannot be compared yet.</PageNotice>
+  }
   return (
     <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)]">
       <section className="panel flex flex-wrap items-center gap-x-8 gap-y-1 py-3">
