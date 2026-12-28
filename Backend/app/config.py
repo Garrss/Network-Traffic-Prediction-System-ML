@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import AnyHttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -12,6 +12,7 @@ class Settings(BaseSettings):
         env_prefix="CESNET_", env_file=BACKEND / ".env", env_file_encoding="utf-8"
     )
 
+    database_url: SecretStr | None = None
     artifact_root: Path = BACKEND.parent
     cors_origins: list[AnyHttpUrl] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

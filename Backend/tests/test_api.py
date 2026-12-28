@@ -166,3 +166,21 @@ def test_invalid_parquet(api, artifact_root, case):
     pq.write_table(pa.Table.from_pylist(rows, schema=pa.schema(fields)), artifact_root / FILES["history"])
     result = request(api, SYSTEM + "/readiness")
     assert result.status_code == 503 and not result.json()["checks"]["history"]
+
+
+def test_database_unconfigured(api):
+    result = request(api, SYSTEM + "/database")
+    assert result.status_code == 503 and result.json()["checks"] == {"database": False}
+
+
+def test_database_offline(artifact_root):
+    make_bundle(artifact_root)
+    settings = Settings(_env_file=None, artifact_root=artifact_root,
+                        database_url="postgresql+psycopg://app:private@127.0.0.1:1/cesnet")
+    api = create_app(settings)
+    assert "private" not in repr(settings)
+    for url in ("/database", "/readiness"):
+        result = request(api, SYSTEM + url)
+        assert result.status_code == 503 and not result.json()["checks"]["database"]
+        assert "private" not in result.text
+    assert request(api, SYSTEM + "/health").status_code == 200

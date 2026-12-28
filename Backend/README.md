@@ -1,6 +1,6 @@
 # CESNET Traffic Prediction API
 
-Phase 02 menyediakan API sistem dengan FastAPI. Jalankan perintah berikut di PowerShell dari folder `Backend` pada worktree ini.
+Phase 03 menghubungkan FastAPI ke PostgreSQL melalui SQLAlchemy dan Psycopg. Jalankan perintah berikut di PowerShell dari folder `Backend` pada worktree ini.
 
 ## Persiapan pertama
 
@@ -36,7 +36,7 @@ Log aplikasi mencatat metode, path, status dan durasi. Opsi `--no-access-log` me
 | [Swagger UI](http://127.0.0.1:8000/docs) | Dokumentasi interaktif |
 | [OpenAPI](http://127.0.0.1:8000/openapi.json) | Skema API |
 | [Health](http://127.0.0.1:8000/api/v1/system/health) | HTTP 200 jika API merespons |
-| [Readiness](http://127.0.0.1:8000/api/v1/system/readiness) | HTTP 200 jika tujuh pemeriksaan artefak lulus. HTTP 503 jika ada pemeriksaan yang gagal. |
+| [Readiness](http://127.0.0.1:8000/api/v1/system/readiness) | HTTP 200 jika tujuh pemeriksaan artefak lulus dan database siap bila dikonfigurasi. HTTP 503 jika ada pemeriksaan yang gagal. |
 
 Jika readiness gagal, cocokkan nama pemeriksaan dalam `checks` dengan daftar `FILES` di [app/system.py](app/system.py). Periksa lokasi dan izin baca file. Pemeriksaan diulang pada setiap permintaan. Gunakan health untuk pengecekan rutin yang ringan.
 
@@ -60,4 +60,59 @@ Tes menggunakan direktori sementara yang terpisah dari data penelitian. Di Windo
 
 Gunakan Python 3.13 dalam Backend/.venv dengan include-system-site-packages dinonaktifkan. requirements.txt mencakup API dan PyArrow. requirements-dev.txt menambahkan alat pengujian. requirements-ml.txt adalah profil opsional untuk Phase 07 yang mengikuti versi riset. Pasang hanya saat perlu menjalankan inference. Periksa kembali dengan pip check setelah instalasi. Hindari menambahkan direktori site-packages penelitian ke sys.path aplikasi.
 
-Pada Phase 03, pisahkan koneksi dan sesi PostgreSQL dari pembacaan artefak lokal. Daftarkan router fitur berikutnya di bawah /api/v1 dan pertahankan kontrak health serta readiness. Gunakan fungsi pemeriksaan lokal tanpa dependensi HTTP untuk pengujian data. Jangan simpan .env, virtual environment, dataset atau checkpoint dalam Git.
+Daftarkan router fitur berikutnya di bawah /api/v1 dan pertahankan kontrak health serta readiness. Gunakan fungsi pemeriksaan lokal tanpa dependensi HTTP untuk pengujian data. Jangan simpan .env, virtual environment, dataset atau checkpoint dalam Git.
+
+## Phase 03 — PostgreSQL
+
+Gunakan PowerShell dari Backend. Instal requirements-dev.txt seperti di atas. Pilih satu cara konfigurasi.
+
+- Untuk database PostgreSQL yang sudah tersedia, isi CESNET_DATABASE_URL di .env sesuai contoh. Gunakan database khusus proyek dan akun pemilik skema. Enkode karakter khusus dalam URL.
+- Untuk instance lokal baru dengan utilitas PostgreSQL 18 di PATH, jalankan perintah berikut sekali saja. Pastikan port 55432 kosong. Skrip membuat cluster di .local/pgdata, menyimpan sandi admin di .local/admin-password dan menambahkan URL akun cesnet_app ke .env. Batasi akses ke direktori tersebut. Jangan membagikan kedua berkas atau memasukkannya ke Git.
+
+~~~powershell
+.\.venv\Scripts\python.exe setup_local_db.py
+~~~
+
+Instance proyek mendengarkan 127.0.0.1:55432 dan berjalan terpisah dari layanan Windows. Setelah komputer dimulai ulang, jalankan start jika status menunjukkan server berhenti. Gunakan stop sebelum memindahkan folder proyek.
+
+~~~powershell
+pg_ctl -D .local/pgdata status
+pg_ctl -D .local/pgdata -l .local/postgres.log -w start
+~~~
+
+Untuk menghentikan instance khusus proyek setelah aplikasi ditutup, jalankan perintah berikut.
+
+~~~powershell
+pg_ctl -D .local/pgdata -m fast -w stop
+~~~
+
+### Migrasi dan verifikasi
+
+~~~powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic check
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q
+~~~
+
+API tidak membuat tabel otomatis. Revisi 0001 membuat sepuluh tabel aplikasi. Tes integrasi memerlukan hak CREATE SCHEMA, memakai search_path khusus dalam transaksi dan membatalkan transaksi setelah pengujian. Tes ini dilewati jika URL tidak dikonfigurasi. Hindari downgrade pada database berisi data karena migrasi balik menghapus tabel.
+
+GET /api/v1/system/database mengembalikan 200 bila koneksi berhasil, revisi sesuai head dan tabel tersedia. Hasil 503 berarti URL belum diatur atau pemeriksaan gagal. Bila URL diatur, readiness menyertakan pemeriksaan database. Tanpa URL, readiness tetap berfungsi untuk artefak saja. Health selalu independen. Sesi per permintaan tersedia melalui get_session. Layanan penulisan harus melakukan commit secara eksplisit. Waktu menggunakan UTC dan volume menggunakan byte.
+
+### Relasi data
+
+~~~mermaid
+erDiagram
+    institutions ||--o{ simulation_sessions : memiliki
+    institutions ||--o{ prediction_runs : memiliki
+    simulation_sessions o|--o{ prediction_runs : menjalankan
+    model_versions ||--o{ model_metrics : memiliki
+    model_versions ||--o{ predictions : menghasilkan
+    prediction_runs ||--o{ predictions : mencatat
+    predictions ||--o{ prediction_explanations : menjelaskan
+    predictions ||--o{ bandwidth_allocations : mendasari
+    bandwidth_allocations ||--o| simulation_results : dievaluasi
+    simulation_sessions ||--o{ evaluation_metrics : diringkas
+~~~
+
+ID institusi mengikuti CESNET. Satu sesi simulasi memakai satu institusi dengan maksimal satu run per jam target. Beberapa versi model dapat dibandingkan dalam satu run. Tabel model_metrics memisahkan split dan populasi penelitian, sedangkan evaluation_metrics menyimpan hasil simulasi pengguna per strategi. Dataset historis dan ekspor resmi tetap di Parquet. Impor metadata institusi dilakukan pada Phase 04.

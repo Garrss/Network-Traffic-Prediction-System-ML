@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 from time import perf_counter
 
@@ -9,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.config import Settings
 from app.system import router
+from app.database import build_engine
 
 logger = logging.getLogger("cesnet.api")
 
@@ -17,7 +19,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logger.setLevel(settings.log_level)
-    api = FastAPI(title="CESNET Traffic Prediction API", version="0.1.0")
+    engine = build_engine(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            yield
+        finally:
+            if engine is not None:
+                engine.dispose()
+
+    api = FastAPI(title="CESNET Traffic Prediction API", version="0.3.0", lifespan=lifespan)
+    api.state.engine = engine
     api.state.settings = settings
     api.include_router(router, prefix="/api/v1")
 
