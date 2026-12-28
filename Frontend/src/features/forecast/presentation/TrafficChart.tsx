@@ -42,13 +42,13 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
   const modelLabel = mixed ? 'Forecast' : target.fallback ? 'XGBoost forecast' : 'Fusion forecast'
 
   return (
-    <section className="panel border border-main/10 pt-3 pb-1 md:px-5" aria-labelledby="chart-heading">
+    <section className="panel border border-main/10 pt-3 pb-1 md:px-5 desktop:pt-1" aria-labelledby="chart-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="mr-auto flex items-baseline gap-3">
           <h2 id="chart-heading" className="text-subtitle">{unit === 'GB' ? 'Hourly traffic volume' : 'Average traffic rate'}</h2>
           <span className="text-caption text-support">{unit}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-support md:gap-x-6 @max-[53rem]:order-last @max-[53rem]:w-full">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-support md:gap-x-6 desktop:gap-x-12 @max-[53rem]:order-last @max-[53rem]:w-full">
           {series.map(s => (
             <span className="flex items-center gap-2" key={s.key}>
               <span className="w-5 border-t-2 md:w-8" style={{ borderColor: s.color, borderStyle: s.key === 'previous' ? 'dashed' : 'solid' }} />
@@ -61,7 +61,7 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
           Open in Playground <span aria-hidden="true" className="text-lg">↗</span>
         </a>
       </div>
-      <div className="forecast-plot relative mt-1" ref={container} onPointerLeave={() => setHover(undefined)}>
+      <div className="forecast-plot relative mt-1 desktop:max-h-[248px]" ref={container} onPointerLeave={() => setHover(undefined)}>
         <svg width="100%" height="100%" role="img" aria-label={`Hourly observations, predictions and previous-hour values in ${unit}. Target ${time(target.ms)} CEST.`}>
           <rect x={x(8) - gap / 2} width={gap} height={height - 4} rx={6} fill="var(--color-prediction)" opacity=".10" />
           <line x1={x(8) - gap / 2} x2={x(8) - gap / 2} y2={height - 4} stroke="var(--color-action)" />

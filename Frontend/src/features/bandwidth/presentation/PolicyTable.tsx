@@ -1,10 +1,25 @@
+import { MetricRow } from '@/app/MetricRow'
 import type { Policy, Scenario } from '../domain/scenario'
 import { gb, name, rate, setting } from './format'
 
 export function PolicyTable({ scenario, onSelect }: { scenario: Scenario; onSelect?: (row: Policy) => void }) {
   return (
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Policy results">
-      <table className="w-full min-w-[775px] text-right text-caption">
+    <div className="@container" role="region" aria-label="Policy results">
+      <div className="grid gap-2 @min-[36rem]:grid-cols-2 @min-[50rem]:hidden">
+        <p className="col-span-full text-caption text-support">Volumes in GB</p>
+        {scenario.rows.map(row => (
+          <MetricRow key={row.policy} primary={row.policy === 'fusion'}
+            title={onSelect
+              ? <button className="min-h-touch cursor-pointer text-left hover:underline" onClick={() => onSelect(row)}>{name(row.policy, true)}</button>
+              : name(row.policy, true)}
+            status={row.rate <= scenario.limit ? 'Within limit' : 'Limit exceeded'}
+            fields={[
+              ['Overall', rate(row.rate)], ['Busy rate', rate(row.busyRate)], ['Reserved', gb(row.reserved)],
+              ['Waste', gb(row.waste)], ['Shortfall', gb(row.shortfall)], ['Busy shortfall', gb(row.busyShortfall)],
+            ]} />
+        ))}
+      </div>
+      <table className="hidden w-full @min-[50rem]:table text-right text-caption">
         <caption className="sr-only">{scenario.population} test · {scenario.limit * 100}% congestion limit</caption>
         <thead className="bg-input text-support">
           <tr>{['Policy', 'Overall rate', 'Busy-hour rate', 'Reserved (GB)', 'Waste (GB)', 'Shortfall (GB)', 'Overall status'].map(label =>

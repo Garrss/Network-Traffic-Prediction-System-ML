@@ -20,7 +20,7 @@ function Navigation({ page, compact = false }: { page: DashboardPage; compact?: 
       {pages.map(item => (
         <a key={item.id} href={'#' + item.id}
           aria-current={page.id === item.id ? 'page' : undefined}
-          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'min-h-11 px-3 sidebar:px-2 desktop:px-3'}`}>
+          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'min-h-11 px-3 sidebar:gap-1.5 sidebar:px-1 sidebar:text-[13px] desktop:gap-2 desktop:px-2 desktop:text-sm'}`}>
           <Icon name={item.id} />
           {item.title}
         </a>
@@ -45,8 +45,8 @@ function MobileMenu({ page }: { page: DashboardPage }) {
   return (
     <div className="md:hidden">
       <button type="button" aria-haspopup="dialog" aria-controls="mobile-menu"
-        className="form-control cursor-pointer font-bold" onClick={() => menu.current?.showModal()}>
-        Menu
+        aria-label="Menu" className="grid size-11 cursor-pointer place-items-center rounded-control bg-panel hover:bg-input" onClick={() => menu.current?.showModal()}>
+        <Icon name="menu" />
       </button>
       <dialog id="mobile-menu" ref={menu} aria-label="Dashboard menu"
         className="m-auto w-[min(22rem,calc(100%-2rem))] rounded-panel bg-sidebar p-4 text-main backdrop:bg-black/70"
@@ -56,7 +56,7 @@ function MobileMenu({ page }: { page: DashboardPage }) {
         }}>
         <div className="mb-6 flex items-center justify-between">
           <Brand />
-          <button type="button" onClick={() => menu.current?.close()} className="form-control cursor-pointer">Close</button>
+          <button type="button" onClick={() => menu.current?.close()} aria-label="Close" className="grid size-11 cursor-pointer place-items-center rounded-control bg-panel"><Icon name="close" /></button>
         </div>
         <Navigation page={page} />
       </dialog>
@@ -83,9 +83,9 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
   }, [page])
 
   return (
-    <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[clamp(12rem,16vw,14.125rem)_minmax(0,1fr)]">
+    <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[clamp(13rem,16vw,14.125rem)_minmax(0,1fr)]">
       <aside className="bg-sidebar px-4 py-3 md:flex md:items-center md:gap-4 sidebar:sticky sidebar:top-0 sidebar:h-dvh sidebar:flex-col sidebar:items-stretch sidebar:gap-0 sidebar:overflow-y-auto sidebar:px-2.5 sidebar:py-[clamp(1rem,2.3dvh,1.5rem)] desktop:px-3.5">
-        <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1.25rem,3dvh,2rem)]">
+        <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1.25rem,3dvh,2rem)] desktop:mb-8">
           <Brand />
           <MobileMenu page={page} />
         </div>
@@ -98,7 +98,7 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
       </aside>
       <main className="dashboard-content flex min-w-0 flex-1 flex-col">
         <header>
-          <div className="mb-[var(--header-gap)] flex flex-wrap items-center justify-between gap-2 text-caption text-support">
+          <div className="mb-[var(--header-gap)] flex flex-wrap max-md:hidden items-center justify-between gap-2 text-caption text-support">
             <span>Traffic Lab &nbsp;/&nbsp; {page.title}</span>
             {page.id === 'bandwidth-simulation' && <span className="font-bold text-highlight">Historical simulation</span>}
             {page.id === 'model-evaluation' && <span className="font-bold text-highlight">Held-out test</span>}
@@ -108,9 +108,10 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 ref={title} tabIndex={-1} className="text-display outline-none">{page.title}</h1>
+            {page.id === 'bandwidth-simulation' && <p className="w-full text-caption text-highlight md:hidden">Historical simulation · 3 Jun – 14 Jul 2024</p>}
             {headerAction}
           </div>
-          <p className="mt-1 text-support desktop:mt-2">{page.description}</p>
+          <p className="mt-1 text-support max-md:sr-only desktop:mt-2">{page.description}</p>
         </header>
         {children}
         {page.id === 'prediction-playground' && (

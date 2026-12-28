@@ -14,12 +14,13 @@ interface Choice<T> {
 
 function Options<T extends string | number>({ title, options, value, onChange }: Choice<T> & { title: string; options: [T, string][] }) {
   return (
-    <div role="group" aria-label={title} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <span className="font-bold">{title}</span>
-      <div className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={title} className="flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full">
+      <span className="hidden font-bold md:block">{title}</span>
+      {title === 'Congestion Limit' && <span className="hidden min-[380px]:max-md:block">Limit</span>}
+      <div className="flex flex-wrap gap-1.5 max-md:flex-1">
         {options.map(([key, label]) => (
           <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)}
-            className="min-h-touch min-w-14 cursor-pointer rounded-control border border-line-control bg-input px-3 text-control hover:bg-main/15 aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-inverse sm:min-w-[70px] sm:px-6">
+            className="min-h-touch min-w-14 cursor-pointer rounded-control border border-line-control bg-input px-3 text-control hover:bg-main/15 aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-inverse max-md:grow md:min-w-[70px] md:px-6">
             {label}
           </button>
         ))}
@@ -36,11 +37,11 @@ function Calibration({ scenario, winner }: { scenario: Scenario; winner: Policy 
   const { calibration, validation, limit } = scenario
   const feasible = calibration <= limit
   return (
-    <section className="grid flex-1 grid-cols-2 gap-2 rounded-card border border-highlight/15 bg-selected/40 px-4 py-1 text-caption text-support md:grid-cols-[1.1fr_1.8fr_1fr_1fr_1.1fr] md:divide-x md:divide-main/15">
+    <section className="grid flex-1 grid-cols-2 gap-2 min-[370px]:max-md:grid-cols-6 min-[370px]:max-md:[&>div]:col-span-2 min-[370px]:max-md:[&>div:nth-child(-n+2)]:col-span-3 rounded-card border border-highlight/15 bg-selected/40 px-4 py-1 text-caption text-support md:grid-cols-[1.1fr_1.8fr_1fr_1fr_1.1fr] md:divide-x md:divide-main/15">
       <div>Calibration winner<p className="mt-1 text-subtitle text-highlight">{name(winner.policy)}</p></div>
       <div>Feasibility
         <p className="mt-1 text-control text-main">{feasible ? 'Met the 5% limit' : 'No candidate met 1%'}</p>
-        <p className="text-xs">{feasible ? 'Least waste among feasible candidates' : 'Lowest congestion, then least waste'}</p>
+        <p className="text-xs max-md:sr-only">{feasible ? 'Least waste among feasible candidates' : 'Lowest congestion, then least waste'}</p>
       </div>
       {([['Calibration', calibration], ['Validation check', validation], ['Test · ' + name(winner.policy), winner.rate]] as const).map(([title, value]) =>
         <div key={title}>{title}<p className="text-subtitle text-main">{rate(value)}</p>
@@ -112,7 +113,7 @@ export function BandwidthPage({ report, population, mode, onChange }: Props) {
     <div className={`grid min-w-0 grid-cols-1 ${matched ? 'gap-[var(--panel-gap)]' : 'gap-2.5 xl:gap-1.5'}`}>
       <div className="panel flex flex-wrap items-center justify-between gap-2 py-2">
         <Options<Mode> title="Congestion Limit" value={mode} onChange={onChange} options={[[.01, '1%'], [.05, '5%'], ['matched', 'Matched Waste']]} />
-        <div className="text-support xl:text-right">
+        <div className="text-support max-md:text-caption xl:text-right">
           {matched ? 'Exploratory analysis / Shared test / ' + gb(scenario.targets) + ' institution-hours' : <>
             <strong className="text-main">{gb(scenario.targets)} institution-hours / {gb(scenario.busyTargets)} busy-hour targets</strong>
             <p className="text-caption">{scenario.rows.length} policies · Same test targets for every policy</p>

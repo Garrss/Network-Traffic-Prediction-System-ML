@@ -6,7 +6,7 @@ import { historical, institutions, observed } from '../infrastructure/historical
 
 const initial = '2024-07-10T12:00'
 const examples = ['Complete history', 'Gap in history', 'Missing last value']
-const panel = 'panel min-w-0 border border-main/10'
+const panel = 'panel min-w-0 border border-main/10 max-md:p-4'
 const secondary = 'min-h-touch cursor-pointer rounded-control border border-highlight/30 bg-selected px-3 text-control text-highlight hover:border-highlight'
 const modes: Model[] = ['Auto','Fusion 50/50','XGBoost','LSTM ensemble']
 const utc = (ms:number) => new Date(ms).toISOString().slice(11,16)
@@ -16,8 +16,8 @@ const format = (v:number) => v.toLocaleString('en-US')
 function TemplateColumns() {
   return (
       <table className="my-3 w-full text-left text-caption">
-        <thead><tr className="text-highlight"><th>Column</th><th>Example</th></tr></thead>
-        <tbody>{template.split('\n').at(-1)!.split(',').map((v,i)=><tr key={i} className="border-t border-main/10"><td className="py-2 break-all">{columns[i]}</td><td className="break-all">{v}</td></tr>)}</tbody>
+        <thead><tr className="text-highlight"><th>Column</th><th className="text-right">Example</th></tr></thead>
+        <tbody>{template.split('\n').at(-1)!.split(',').map((v,i)=><tr key={i} className="border-t border-main/10"><td className="py-2 break-all">{columns[i]}</td><td className="text-right tabular-nums wrap-anywhere">{v}</td></tr>)}</tbody>
       </table>
   )
 }
@@ -26,11 +26,11 @@ function Template() {
   const dialog = useRef<HTMLDialogElement>(null)
   return <section className={panel}>
     <h2 className="text-subtitle">CSV template</h2>
-    <p className="my-2 text-support">9 columns · Hourly UTC · Raw bytes</p>
+    <p className="my-2 text-support">9 columns · Hourly UTC · July CEST = UTC+2</p>
     <TemplateColumns />
-    <p className="text-caption text-support">Include the previous hour and the same hour last week. Leave the forecast hour out. The target follows the last timestamp.</p>
+    <p className="text-caption text-support">Use unique hourly timestamps and raw bytes. Include the previous hour and the same hour last week. Leave the forecast hour out. The target follows the last timestamp.</p>
     <div className="mt-3 flex flex-wrap items-center gap-3">
-      <button className={secondary} onClick={()=>dialog.current?.showModal()}>Preview Template</button>
+      <button className={secondary+" max-md:w-full"} onClick={()=>dialog.current?.showModal()}>Preview Template</button>
       <a className="py-2 text-control text-highlight hover:underline" download="128_complete.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(template)}>Download Template</a>
     </div>
     <dialog ref={dialog} className="panel m-auto w-[min(95%,31rem)] text-main backdrop:bg-black/70" aria-labelledby="template-title">
@@ -45,10 +45,10 @@ function Preview({input}:{input: Input}) {
   return <section className={panel}>
     <div className="flex flex-wrap items-center justify-between gap-1">
       <h2 className="text-subtitle">Data preview</h2>
-      <span className="text-caption text-support">{input.rows.length} rows · UTC</span>
+      <span className="text-caption text-support">{new Date(input.rows.at(-1)![0]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · UTC</span>
     </div>
-    <table className="my-3 w-full text-right text-caption tabular-nums">
-      <thead className="text-support"><tr><th className="text-left">Time</th><th>n_bytes</th><th>n_flows</th></tr></thead>
+    <table className="my-3 w-full table-fixed text-right text-caption wrap-anywhere tabular-nums">
+      <thead className="text-support"><tr><th className="w-1/5 text-left">Time</th><th>n_bytes</th><th>n_flows</th></tr></thead>
       <tbody>{input.rows.slice(-4).map(([ms,bytes,flows])=><tr className="border-b border-main/10" key={ms}>
         <td className="py-2 text-left">{utc(ms!)}</td><td>{format(bytes!)}</td><td>{format(flows!)}</td>
       </tr>)}</tbody>
@@ -68,7 +68,7 @@ function Result({result,actual}:{result:ReturnType<typeof predict>;actual?:numbe
     heading.current?.closest('section')?.scrollIntoView({block:'nearest'})
   }, [])
   return <section className="rounded-panel border border-highlight/30 bg-selected p-inset" aria-live="polite">
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 ref={heading} tabIndex={-1} className="text-subtitle outline-none">Prediction result</h2>
       <select aria-label="Result unit" className="form-control" value={unit} onChange={e=>setUnit(e.target.value as typeof unit)}><option>Mbps</option><option>GB</option></select>
     </div>
@@ -135,10 +135,10 @@ export default function PlaygroundPage({ query }: { query?: string }) {
         <button key={label} aria-pressed={csv===Boolean(i)} onClick={()=>setCsv(Boolean(i))}
           className="min-h-touch cursor-pointer rounded-control border-b-2 border-transparent text-control hover:bg-input aria-pressed:border-action aria-pressed:bg-selected aria-pressed:text-highlight">{label}</button>)}
     </div>
-    <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] @min-[43rem]:grid-cols-[1fr_1.12fr]">
-      <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)]">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] max-md:gap-4 @min-[43rem]:grid-cols-[1fr_1.12fr]">
+      <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)] max-md:gap-4">
         {csv ? <>
-          <section className="rounded-panel border border-highlight/30 bg-selected/50 p-inset text-center" onDragOver={e=>e.preventDefault()} onDrop={e=>{
+          <section className={file ? panel : "rounded-panel border border-highlight/30 bg-selected/50 p-inset text-center max-md:py-6"} onDragOver={e=>e.preventDefault()} onDrop={e=>{
             e.preventDefault()
             const files=e.dataTransfer.files
             if(files.length===1) void upload(files[0]!)
@@ -149,8 +149,8 @@ export default function PlaygroundPage({ query }: { query?: string }) {
             </svg>}
             <h2 className="text-subtitle wrap-anywhere">{file?.name ?? 'Choose an hourly CSV'}</h2>
             <p className="my-2 text-support">{file ? 'Institution '+file.input.id+' · '+file.input.rows.length+' rows · 9 columns' : 'One CESNET institution per file · Up to 5 MB'}</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <label className="button-primary relative min-w-36 overflow-hidden hover:bg-action-hover focus-within:ring-2 focus-within:ring-focus">
+            <div className={file ? "flex flex-wrap gap-2" : "flex justify-center max-md:mt-4"}>
+              <label className={`relative overflow-hidden focus-within:ring-2 focus-within:ring-focus ${file ? secondary+" inline-flex items-center" : "button-primary min-w-44 hover:bg-action-hover"}`}>
                 {busy?'Reading CSV…':file?'Replace File':'Choose CSV'}
                 <input type="file" accept=".csv,text/csv" disabled={busy}
                   className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event=>{
@@ -175,7 +175,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
             </select>
           </label>
           <div className="my-3 flex flex-wrap gap-3 text-support">
-            <label className="grid min-w-0 flex-1 gap-1">Target date
+            <label className="grid min-w-[9rem] flex-1 gap-1">Target date
               <input type="date" className="form-control w-full min-w-0" min="2024-06-02" max="2024-07-15" value={stamp.split('T')[0]} onChange={e=>setStamp(e.target.value+'T'+stamp.split('T')[1])} />
             </label>
             <label className="grid gap-1">Hour · UTC

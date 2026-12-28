@@ -1,3 +1,4 @@
+import { MetricRow } from '@/app/MetricRow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { HourlyForecast } from '../domain/forecast'
 import { amount, date, HOUR, indexForecasts, interval, replayWindow, time, timeZone, type Point, type Unit } from '../application/replay'
@@ -68,7 +69,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
 
   return (
     <>
-      <section className="panel flex flex-wrap items-end border border-main/10 gap-3 py-2" aria-label="Forecast filters">
+      <section className="panel flex flex-wrap items-end border border-main/10 gap-3 py-2 desktop:py-3" aria-label="Forecast filters">
         <label className="grid w-full gap-1 text-caption text-support sm:w-52">Institution
           <select className="form-control" value={id} onChange={e => setId(e.target.value)}>
             {[...institutions.keys()].sort((a, b) => Number(b) - Number(a)).map(key =>
@@ -77,15 +78,15 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
         </label>
         <fieldset className="min-w-0 max-sm:w-full">
           <legend className="mb-1 text-caption text-support">Replay window</legend>
-          <div className="flex">
-            <select aria-label="Replay date" className="form-control min-w-0 flex-1 rounded-r-none" value={day}
+          <div className="flex max-[360px]:flex-col max-[360px]:gap-2">
+            <select aria-label="Replay date" className="form-control min-w-0 flex-1 min-[360px]:rounded-r-none" value={day}
               onChange={e => {
                 const options = [...days.get(e.target.value)!]
                 setTarget(options.find(ms => time(ms) === time(target)) ?? options[0]!)
               }}>
               {[...days.keys()].map(d => <option key={d}>{d}</option>)}
             </select>
-            <select aria-label="Replay window" value={target} className="form-control min-w-0 flex-1 rounded-l-none border-l-0"
+            <select aria-label="Replay window" value={target} className="form-control min-w-0 flex-1 min-[360px]:rounded-l-none min-[360px]:border-l-0"
               onChange={e => setTarget(Number(e.target.value))}>
               {[...days.get(day)!].map(ms => (
                 <option key={ms} value={ms}>{time(ms - 8 * HOUR)}–{time(ms)}</option>
@@ -114,7 +115,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
             <span className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-prediction" />Active model</span>
             <strong className="text-subtitle text-highlight">{model === 'Fusion' ? 'Fusion 50/50' : 'XGBoost Fallback'}</strong>
             <strong className="border-main/20 text-main sm:border-l sm:pl-5">{model === 'Fusion' ? '24/24 hours available' : 'Incomplete 24-hour history'}</strong>
-            <span className="lg:ml-auto">Target {interval(target)} · 1h ahead</span>
+            <span className="lg:ml-auto desktop:mr-10">Target {interval(target)} · 1h ahead</span>
             {institutions.get(example[0])?.has(example[1]) && (
               <button className="min-h-touch cursor-pointer rounded-control border border-highlight/30 desktop:min-w-60 bg-selected px-4 text-control text-highlight hover:border-highlight"
                 onClick={() => { setId(example[0]); setTarget(example[1]) }}>
@@ -154,7 +155,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
 function Metric({ label, number, note, primary }: { label: string; number: string; note: string; primary?: boolean }) {
   return (
     <div className={`rounded-card border px-3 py-[var(--panel-gap)] ${primary ? 'min-[360px]:max-sm:order-first min-[360px]:max-sm:col-span-2 border-highlight/30 bg-selected' : 'border-main/10 bg-panel'}`}>
-      <h2 className={`text-control ${primary ? 'text-highlight' : 'text-support'}`}>{label}</h2>
+      <h2 className={`text-control ${primary ? 'text-highlight' : 'text-support min-[360px]:max-sm:min-h-[2lh]'}`}>{label}</h2>
       <p className="my-1 text-metric tabular-nums">{number}</p>
       <p className="text-caption text-support">{note}</p>
     </div>
@@ -170,6 +171,8 @@ interface HistoryProps {
 }
 
 function History({ points, id, day, unit, model }: HistoryProps) {
+  const recent = points.slice(-3).reverse()
+  const forecastLabel = recent.some(p => p.fallback !== recent[0]?.fallback) ? 'Forecast' : model
   const format = (n?: number) => n === undefined ? '—' : amount(n, unit)
   return (
     <section className="panel min-w-0 border border-main/10 py-2 md:px-5" aria-labelledby="history-heading">
@@ -177,14 +180,23 @@ function History({ points, id, day, unit, model }: HistoryProps) {
         <h2 id="history-heading" className="text-subtitle">Recent target hours</h2>
         <span className="text-caption text-support">Institution {id} / {day} / {unit}</span>
       </div>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent forecasts">
-        <table className="w-full min-w-[580px] text-left">
+      <div className="@container" role="region" aria-label="Recent forecasts">
+        <div className="grid gap-2 @min-[37rem]:hidden">
+          {recent.map((p, i) => (
+            <MetricRow key={p.ms} primary={i === 0}
+              title={(date(p.ms) !== day ? date(p.ms) + ' ' : '') + time(p.ms) + ' CEST'}
+              status={i === 0 ? 'Forecast target' : p.observed === undefined ? 'No data' : 'Observed'}
+              fields={[['Observed', format(p.observed)], [forecastLabel, format(p.predicted)], ['Previous hour', format(p.previous)]]} />
+          ))}
+        </div>
+        <table className="hidden w-full @min-[37rem]:table text-left @min-[58rem]:table-fixed">
+          <colgroup><col className="@min-[58rem]:w-[25%]" /><col /><col /><col /><col className="@min-[58rem]:w-[18%]" /></colgroup>
           <thead className="text-caption text-support">
-            <tr>{['Target hour', 'Observed', points.slice(-3).some(p => p.fallback !== points.at(-1)?.fallback) ? 'Forecast' : model, 'Previous hour', 'Status']
+            <tr>{['Target hour', 'Observed', forecastLabel, 'Previous hour', 'Status']
               .map(name => <th key={name} className="py-1 font-normal">{name}</th>)}</tr>
           </thead>
           <tbody>
-            {points.slice(-3).reverse().map((p, i) => (
+            {recent.map((p, i) => (
               <tr key={p.ms} className="border-t border-main/10 first:bg-selected/50">
                 <th className="py-1">{date(p.ms) !== day && date(p.ms) + ' '}{time(p.ms)} CEST</th>
                 <td className="font-mono">{format(p.observed)}</td>

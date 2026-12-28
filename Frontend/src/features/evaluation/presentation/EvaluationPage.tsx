@@ -1,3 +1,4 @@
+import { MetricRow } from '@/app/MetricRow'
 import { compare } from '../application/compare'
 import type { Evaluation, Interval, Population, Score } from '../domain/evaluation'
 import { MetricDefinitions } from './MetricDefinitions'
@@ -31,7 +32,7 @@ function ComparisonCard({ data, busy = false }: { data: Population; busy?: boole
   const rows = [result.accuracy, result.baseline]
   const scale = Math.max(...rows.map(row => row[key])) * 1.12
   return (
-    <section className="panel border border-main/10 md:px-5">
+    <section className="panel border border-main/10 md:px-5 desktop:min-h-[216px]">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="text-subtitle">{busy ? 'Busy-hour shortfall' : 'Overall accuracy'}</h2>
         <span className="text-caption text-support">{count(busy ? data.busy : data.targets)} targets</span>
@@ -43,7 +44,7 @@ function ComparisonCard({ data, busy = false }: { data: Population; busy?: boole
       <p className="text-support">{busy
         ? count(result.difference) + ' GB less forecast shortfall than Fusion during busy hours.'
         : percent(result.improvement) + ' lower MAE than the previous-hour baseline.'}</p>
-      <div className="mt-4 grid gap-4">
+      <div className="mt-4 grid gap-4 desktop:mt-6 desktop:gap-6">
         {rows.map(row => (
           <div key={row.model} className={`grid grid-cols-[6.5rem_1fr_6rem] items-center gap-2 text-caption xl:grid-cols-[120px_1fr_116px] xl:text-body ${row === winner ? 'text-highlight' : ''}`}>
             <span className="font-bold">{nameOf(row.model, true)}</span>
@@ -103,8 +104,8 @@ function ForecastComparison({ data }: { data: Population }) {
       <div className="divide-y divide-main/15 md:hidden">
         {result.ranked.map(row => (
           <details key={row.model} className="py-1">
-            <summary className="min-h-touch cursor-pointer py-3 font-bold">
-              {nameOf(row.model, true)} <span className="float-right font-mono text-caption text-support">MAE {decimal(row.mae)} GB</span>
+            <summary className="min-h-touch cursor-pointer py-3 font-bold list-item">
+              {nameOf(row.model, true)} <span className="block min-[460px]:float-right font-mono text-caption text-support">MAE {decimal(row.mae)} GB</span>
             </summary>
             <dl className="pb-2">
               {columns.map(([key, title, format]) => (
@@ -130,8 +131,14 @@ function Operational({ report }: { report: Evaluation }) {
         <span className="text-caption text-support">{data.institutions} institutions · {count(data.busy)} busy hours</span>
       </div>
       <p className="mt-1 text-support">{count(data.targets)} targets · {count(report.fallbacks)} XGBoost fallbacks for incomplete 24 h histories.</p>
-      <div className="mt-2 overflow-x-auto" role="region" aria-label="Operational scores" tabIndex={0}>
-        <table className="w-full min-w-[415px] text-left text-caption tabular-nums">
+      <div className="@container mt-2" role="region" aria-label="Operational scores">
+        <div className="grid gap-2 @min-[26rem]:hidden">
+          {result.ranked.map(row => (
+            <MetricRow key={row.model} title={nameOf(row.model, true)} primary={row === result.accuracy}
+              fields={[['MAE', decimal(row.mae)], ['RMSE', decimal(row.rmse)], ['Busy bias', percent(row.busyBias)], ['Shortfall', count(row.shortfall)]]} />
+          ))}
+        </div>
+        <table className="hidden w-full @min-[26rem]:table text-left text-caption tabular-nums">
           <thead className="text-support"><tr>
             {['Forecast', 'MAE', 'RMSE', 'Busy bias', 'Shortfall'].map(title => <th className="py-1" key={title}>{title}</th>)}
           </tr></thead>
@@ -154,10 +161,10 @@ function Operational({ report }: { report: Evaluation }) {
 
 function Difference({ value, format }: { value: Interval; format: (n: number) => string }) {
   return (
-    <td className="py-1 tabular-nums">
+    <div className="py-1 tabular-nums">
       <strong className={value.delta > 0 ? 'text-highlight' : ''}>{signed(value.delta, format)}</strong>
       <div className="text-caption text-support">[{signed(value.low, format)}, {signed(value.high, format)}]</div>
-    </td>
+    </div>
   )
 }
 
@@ -169,8 +176,16 @@ function PairedIntervals({ report }: { report: Evaluation }) {
         <span className="text-caption text-highlight">Paired 95% intervals · {report.days} days</span>
       </div>
       <p className="mt-1 text-support">Fusion minus reference / Negative values favor Fusion</p>
-      <div className="mt-2 overflow-x-auto" role="region" aria-label="Paired intervals" tabIndex={0}>
-        <table className="w-full min-w-[405px] text-left">
+      <div className="@container mt-2" role="region" aria-label="Paired intervals">
+        <div className="grid gap-2 @min-[26rem]:hidden">
+          {report.intervals.map(pair => (
+            <MetricRow key={pair.reference} title={nameOf(pair.reference, true)} fields={[
+              ['Δ MAE (GB)', <Difference value={pair.mae} format={decimal} />],
+              ['Δ Busy shortfall (GB)', <Difference value={pair.shortfall} format={count} />],
+            ]} />
+          ))}
+        </div>
+        <table className="hidden w-full @min-[26rem]:table text-left">
           <thead className="text-caption text-support">
             <tr><th className="py-1">Reference</th><th>Δ MAE (GB)</th><th>Δ Busy shortfall (GB)</th></tr>
           </thead>
@@ -178,8 +193,8 @@ function PairedIntervals({ report }: { report: Evaluation }) {
             {report.intervals.map(pair => (
               <tr key={pair.reference} className="border-t border-main/10">
                 <th scope="row">{nameOf(pair.reference, true)}</th>
-                <Difference value={pair.mae} format={decimal} />
-                <Difference value={pair.shortfall} format={count} />
+                <td><Difference value={pair.mae} format={decimal} /></td>
+                <td><Difference value={pair.shortfall} format={count} /></td>
               </tr>
             ))}
           </tbody>
