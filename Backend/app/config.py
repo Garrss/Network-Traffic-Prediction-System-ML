@@ -1,0 +1,33 @@
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AnyHttpUrl, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="CESNET_", env_file=BACKEND / ".env", env_file_encoding="utf-8"
+    )
+
+    artifact_root: Path = BACKEND.parent
+    cors_origins: list[AnyHttpUrl] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("artifact_root")
+    @classmethod
+    def absolute_root(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("Use an absolute research project path")
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def origins_only(cls, values: list[AnyHttpUrl]) -> list[AnyHttpUrl]:
+        for url in values:
+            if (url.path != "/" or url.query is not None or url.fragment is not None
+                    or url.username or url.password or "*" in url.host):
+                raise ValueError("Each origin must contain only scheme, host and optional port")
+        return values

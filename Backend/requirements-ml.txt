@@ -1,0 +1,7 @@
+# Optional inference environment for Phase 07. Keep aligned with research pins.
+-r requirements.txt
+numpy==2.5.2
+pandas==3.0.5
+tzdata==2026.3
+xgboost==3.4.1
+torch==2.15.0
