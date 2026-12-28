@@ -116,3 +116,23 @@ erDiagram
 ~~~
 
 ID institusi mengikuti CESNET. Satu sesi simulasi memakai satu institusi dengan maksimal satu run per jam target. Beberapa versi model dapat dibandingkan dalam satu run. Tabel model_metrics memisahkan split dan populasi penelitian, sedangkan evaluation_metrics menyimpan hasil simulasi pengguna per strategi. Dataset historis dan ekspor resmi tetap di Parquet. Impor metadata institusi dilakukan pada Phase 04.
+
+## Phase 04 — Integrasi data CESNET
+
+Jalankan dari Backend setelah PostgreSQL dan migrasi siap. Gunakan akun Windows yang sama dengan pemilik .local. Pastikan CESNET_ARTIFACT_ROOT mengarah ke proyek yang berisi Extracted dan data/processed.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m app.sync_dataset
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q
+~~~
+
+Perintah sinkronisasi memeriksa 283 ID asli, urutan jam UTC, jumlah pasangan tiap split, volume, paket, flow dan empat rasio terhadap institutions_hourly_prepared.parquet. Pemeriksaan mengikuti versi dataset tesis. Bila versi berubah, tinjau ulang jumlah tiap split dan tes integrasi. Identifiers.csv hanya berisi ID. Nama institusi yang belum diketahui dibiarkan kosong. Sinkronisasi menggunakan ON CONFLICT DO NOTHING dan menolak ID tambahan di tabel institutions tanpa menghapusnya.
+
+Cache .local/history.parquet menggunakan satu row group per institusi, dengan kompresi Zstandard. File sementara menggantikan cache setelah validasi dan commit metadata berhasil. Transaksi PostgreSQL dan penggantian file terpisah. Bila file terkunci atau gagal diganti, tutup pembaca lalu ulangi sinkronisasi. Jalankan ulang setelah perubahan sumber. Cache tidak masuk Git. Tes test_published_dataset memerlukan cache dan koneksi PostgreSQL.
+
+- TrafficRepository.history memilih observasi menurut time dengan batas awal inklusif dan akhir eksklusif. Kolom target tidak dikembalikan.
+- TrafficRepository.targets memilih pasangan menurut target_time. Target harus tepat satu jam setelah observasi, tanpa melewati jam kosong.
+- TrafficRepository.coverage menghitung observasi, rentang, jam hilang di dalam rentang dan jumlah pasangan tiap split. Jam tanpa observasi tidak diisi dengan nol. ID yang tidak tersedia menghasilkan tabel kosong pada kueri rentang dan KeyError pada coverage.
+- Gunakan timestamp dengan zona waktu dan batas jam penuh. calendar_features memakai Europe/Prague, load_holidays membaca calendar_by_date.csv. traffic_units mengembalikan GB desimal dan Mbps rata-rata satu jam.
+- Integrasi ini adalah lapisan data internal. Endpoint riwayat dan daftar institusi dijadwalkan pada Phase 05. Readiness Phase 03 tetap memeriksa artefak penelitian dan database secara terpisah dari tes cache.
