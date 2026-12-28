@@ -6,6 +6,13 @@ export const columns = header.split(',')
 export type Input = { id: string; target: number; rows: number[][] }
 export type Model = 'Auto' | 'Fusion 50/50' | 'XGBoost' | 'LSTM ensemble'
 
+export async function readCSV(file: File): Promise<Input> {
+  if (!/\.csv$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+    throw Error('Select a CSV file up to 5 MB.')
+  }
+  return parseCSV(await file.text())
+}
+
 export function parseCSV(text: string): Input {
   const [first,...lines] = text.trim().split(/\r?\n/)
   const fields = (line: string) => line.split(',').map(v => v.trim().replace(/^"([^"]*)"$/, '$1'))

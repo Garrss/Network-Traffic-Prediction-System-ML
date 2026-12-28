@@ -8,12 +8,13 @@ const series = [
 ] as const
 
 interface Props {
+  institution: string
   points: Point[]
   unit: Unit
   onDetails: () => void
 }
 
-export function TrafficChart({ points, unit, onDetails }: Props) {
+export function TrafficChart({ institution, points, unit, onDetails }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 900, height: 264 })
   const [hover, setHover] = useState<number>()
@@ -43,9 +44,11 @@ export function TrafficChart({ points, unit, onDetails }: Props) {
   return (
     <section className="panel border border-main/10 pt-3 pb-1 md:px-5" aria-labelledby="chart-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="chart-heading" className="text-subtitle">{unit === 'GB' ? 'Hourly traffic volume' : 'Average traffic rate'}</h2>
-        <span className="text-caption text-support md:order-last">{unit}</span>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-support md:gap-x-6">
+        <div className="mr-auto flex items-baseline gap-3">
+          <h2 id="chart-heading" className="text-subtitle">{unit === 'GB' ? 'Hourly traffic volume' : 'Average traffic rate'}</h2>
+          <span className="text-caption text-support">{unit}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-support md:gap-x-6 @max-[53rem]:order-last @max-[53rem]:w-full">
           {series.map(s => (
             <span className="flex items-center gap-2" key={s.key}>
               <span className="w-5 border-t-2 md:w-8" style={{ borderColor: s.color, borderStyle: s.key === 'previous' ? 'dashed' : 'solid' }} />
@@ -53,6 +56,10 @@ export function TrafficChart({ points, unit, onDetails }: Props) {
             </span>
           ))}
         </div>
+        <a href={'#prediction-playground?institution=' + encodeURIComponent(institution) + '&target=' + target.ms}
+          className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control border border-highlight/50 bg-selected px-3 text-control text-highlight hover:border-highlight">
+          Open in Playground <span aria-hidden="true" className="text-lg">↗</span>
+        </a>
       </div>
       <div className="forecast-plot relative mt-1" ref={container} onPointerLeave={() => setHover(undefined)}>
         <svg width="100%" height="100%" role="img" aria-label={`Hourly observations, predictions and previous-hour values in ${unit}. Target ${time(target.ms)} CEST.`}>

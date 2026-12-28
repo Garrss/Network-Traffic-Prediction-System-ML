@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCSV, toCSV, validate, features, HOUR } from '../src/features/playground/application/input.ts'
+import { readCSV, parseCSV, toCSV, validate, features, HOUR } from '../src/features/playground/application/input.ts'
 import { predict } from '../src/features/playground/application/predict.ts'
 import { historical, observed } from '../src/features/playground/infrastructure/historical.ts'
 import replay from '../src/features/forecast/infrastructure/replay.json' with { type:'json' }
@@ -48,4 +49,19 @@ test('eligible historical forecasts agree with frozen operational outputs within
     checked++
   }
   assert.equal(checked,3018)
+})
+
+test('uploaded CSV template produces the historical prediction', async () => {
+  const bytes = await readFile(new URL('../docs/128_complete.csv', import.meta.url))
+  const file = new File([bytes], '128_complete.csv', {type:'text/csv'})
+  const upload = await readCSV(file)
+  assert.deepEqual(upload, input)
+  const run = sample => predict(features(sample), validate(sample).sequence, 'Auto')
+  assert.deepEqual(run(upload), run(input))
+})
+
+test('rejects invalid file types, oversized uploads and a missing final observation', async () => {
+  await assert.rejects(readCSV(new File([csv], 'sample.txt')), /CSV file/)
+  await assert.rejects(readCSV(new File([new Uint8Array(5*1024*1024+1)], 'big.csv')), /5 MB/)
+  await assert.rejects(readCSV(new File([csv.replace('1046114867','')], 'incomplete.csv')), /Row 169/)
 })

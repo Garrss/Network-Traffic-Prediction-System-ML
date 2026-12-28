@@ -13,3 +13,7 @@ test('alamat awal dan hash tidak dikenal menampilkan Traffic Forecast', () => {
     assert.equal(resolvePage(hash).id, 'traffic-forecast')
   }
 })
+
+test('tautan dari grafik mempertahankan rute Playground dengan parameter prediksi', () => {
+  assert.equal(resolvePage('#prediction-playground?institution=241&target=1720612800000').id, 'prediction-playground')
+})

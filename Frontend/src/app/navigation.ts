@@ -24,5 +24,6 @@ export const pages = [
 export type DashboardPage = (typeof pages)[number]
 
 export function resolvePage(hash: string): DashboardPage {
-  return pages.find(page => hash === '#' + page.id) ?? pages[0]
+  const [route] = hash.split('?')
+  return pages.find(page => route === '#' + page.id) ?? pages[0]
 }

@@ -4,7 +4,7 @@ Tahap 1 mencatat [frame utama di Dashboard Mockups](https://www.figma.com/design
 
 ## Urutan tampilan
 
-1. Sidebar gelap berisi identitas CESNET, navigasi empat halaman, dan tombol Open in Playground. Traffic Forecast aktif dengan aksen oranye.
+1. Sidebar gelap berisi identitas CESNET dan navigasi empat halaman. Tombol Open in Playground berada di kanan atas grafik dan membawa institusi serta jam target yang dipilih. Traffic Forecast aktif dengan aksen oranye.
 2. Area utama memuat breadcrumb, judul Traffic Forecast, keterangan, dan indikator Historical replay.
 3. Baris filter memuat Institution, Replay window, Display unit, dan informasi zona waktu.
 4. Status model menampilkan Fusion 50/50, ketersediaan riwayat 24/24 jam, dan target satu jam ke depan.

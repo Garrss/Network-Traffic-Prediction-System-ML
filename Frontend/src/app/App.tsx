@@ -19,7 +19,8 @@ function subscribe(onChange: () => void) {
 }
 
 export function App() {
-  const page = useSyncExternalStore(subscribe, () => resolvePage(window.location.hash))
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash)
+  const page = resolvePage(hash)
   const [population, setPopulation] = useState<Population>('shared')
   const [mode, setMode] = useState<Mode>(0.05)
   const simulation = page.id === 'bandwidth-simulation'
@@ -33,7 +34,7 @@ export function App() {
       ) : simulation ? (
         <BandwidthPage report={bandwidth} population={population} mode={mode} onChange={setMode} />
       ) : (
-        <Suspense fallback={<p role="status">Loading models…</p>}><PlaygroundPage /></Suspense>
+        <Suspense fallback={<p role="status">Loading models…</p>}><PlaygroundPage key={hash} query={hash.split('?')[1]} /></Suspense>
       )}
     </DashboardLayout>
   )

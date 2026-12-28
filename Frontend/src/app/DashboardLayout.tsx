@@ -20,17 +20,11 @@ function Navigation({ page, compact = false }: { page: DashboardPage; compact?: 
       {pages.map(item => (
         <a key={item.id} href={'#' + item.id}
           aria-current={page.id === item.id ? 'page' : undefined}
-          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'px-3 sidebar:px-2 desktop:px-3'}`}>
+          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'min-h-11 px-3 sidebar:px-2 desktop:px-3'}`}>
           <Icon name={item.id} />
           {item.title}
         </a>
       ))}
-      {!compact && page.id !== 'prediction-playground' && (
-        <a href="#prediction-playground"
-          className="mt-2.5 flex min-h-touch items-center justify-center rounded-[10px] border border-highlight/50 bg-selected text-control text-highlight hover:border-highlight">
-          Open in Playground
-        </a>
-      )}
     </nav>
   )
 }
@@ -91,7 +85,7 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
   return (
     <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[clamp(12rem,16vw,14.125rem)_minmax(0,1fr)]">
       <aside className="bg-sidebar px-4 py-3 md:flex md:items-center md:gap-4 sidebar:sticky sidebar:top-0 sidebar:h-dvh sidebar:flex-col sidebar:items-stretch sidebar:gap-0 sidebar:overflow-y-auto sidebar:px-2.5 sidebar:py-[clamp(1rem,2.3dvh,1.5rem)] desktop:px-3.5">
-        <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1rem,3dvh,2rem)]">
+        <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1.25rem,3dvh,2rem)]">
           <Brand />
           <MobileMenu page={page} />
         </div>

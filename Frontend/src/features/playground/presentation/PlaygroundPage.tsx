@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { convert, date, time } from '@/features/forecast/application/replay'
-import { columns, features, HOUR, parseCSV, toCSV, validate, type Input, type Model } from '../application/input'
+import { columns, features, HOUR, readCSV, toCSV, validate, type Input, type Model } from '../application/input'
 import { predict } from '../application/predict'
 import { historical, institutions, observed } from '../infrastructure/historical'
 
@@ -13,11 +13,21 @@ const utc = (ms:number) => new Date(ms).toISOString().slice(11,16)
 const template = toCSV(historical('128',Date.parse(initial+'Z')))
 const format = (v:number) => v.toLocaleString('en-US')
 
+function TemplateColumns() {
+  return (
+      <table className="my-3 w-full text-left text-caption">
+        <thead><tr className="text-highlight"><th>Column</th><th>Example</th></tr></thead>
+        <tbody>{template.split('\n').at(-1)!.split(',').map((v,i)=><tr key={i} className="border-t border-main/10"><td className="py-2 break-all">{columns[i]}</td><td className="break-all">{v}</td></tr>)}</tbody>
+      </table>
+  )
+}
+
 function Template() {
   const dialog = useRef<HTMLDialogElement>(null)
   return <section className={panel}>
     <h2 className="text-subtitle">CSV template</h2>
     <p className="my-2 text-support">9 columns · Hourly UTC · Raw bytes</p>
+    <TemplateColumns />
     <p className="text-caption text-support">Include the previous hour and the same hour last week. Leave the forecast hour out. The target follows the last timestamp.</p>
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <button className={secondary} onClick={()=>dialog.current?.showModal()}>Preview Template</button>
@@ -25,10 +35,7 @@ function Template() {
     </div>
     <dialog ref={dialog} className="panel m-auto w-[min(95%,31rem)] text-main backdrop:bg-black/70" aria-labelledby="template-title">
       <h2 id="template-title" className="text-subtitle">CSV template</h2>
-      <table className="my-3 w-full text-left text-caption">
-        <thead><tr className="text-highlight"><th>Column</th><th>Example</th></tr></thead>
-        <tbody>{template.split('\n').at(-1)!.split(',').map((v,i)=><tr key={i} className="border-t border-main/10"><td className="py-2 break-all">{columns[i]}</td><td className="break-all">{v}</td></tr>)}</tbody>
-      </table>
+      <TemplateColumns />
       <form method="dialog"><button className="button-primary">Close</button></form>
     </dialog>
   </section>
@@ -55,9 +62,14 @@ function Result({result,actual}:{result:ReturnType<typeof predict>;actual?:numbe
   const [reveal,setReveal] = useState(false)
   const [unit,setUnit] = useState<'Mbps'|'GB'>('Mbps')
   const value = (bytes:number)=>convert(bytes,unit).toFixed(6).replace(/(\.\d{3})0+$/, '$1')+' '+unit
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus({preventScroll:true})
+    heading.current?.closest('section')?.scrollIntoView({block:'nearest'})
+  }, [])
   return <section className="rounded-panel border border-highlight/30 bg-selected p-inset" aria-live="polite">
     <div className="flex items-center justify-between gap-2">
-      <h2 className="text-subtitle">Prediction result</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-subtitle outline-none">Prediction result</h2>
       <select aria-label="Result unit" className="form-control" value={unit} onChange={e=>setUnit(e.target.value as typeof unit)}><option>Mbps</option><option>GB</option></select>
     </div>
     <p className="my-2 text-metric text-highlight">{value(result.bytes)}</p>
@@ -72,28 +84,21 @@ function Result({result,actual}:{result:ReturnType<typeof predict>;actual?:numbe
   </section>
 }
 
-export default function PlaygroundPage() {
+export default function PlaygroundPage({ query }: { query?: string }) {
+  const params = new URLSearchParams(query)
+  const institution = params.get('institution') ?? ''
+  const hour = Number(params.get('target'))
+  const fromChart = institutions.includes(institution) && hour >= Date.parse('2024-06-02T22:00Z')
+    && hour < Date.parse('2024-07-14T22:00Z') && hour % HOUR === 0
   const [csv,setCsv] = useState(false)
-  const [id,setId] = useState('128')
-  const [stamp,setStamp] = useState(initial)
+  const [id,setId] = useState(fromChart ? institution : '128')
+  const [stamp,setStamp] = useState(fromChart ? new Date(hour).toISOString().slice(0,16) : initial)
   const [file,setFile] = useState<{name:string;input:Input}>()
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const picker = useRef<HTMLInputElement>(null)
   const request = useRef(0)
   const target = Date.parse(stamp+'Z')
   const input = csv ? file?.input : stamp && Number.isFinite(target) ? historical(id,target) : undefined
-
-  function load(name:string,text:string) {
-    setFile(undefined)
-    setError('')
-    try {
-      const input = parseCSV(text)
-      setFile({name,input})
-    } catch (err) {
-      setError((err as Error).message)
-    }
-  }
 
   async function upload(f:File) {
     const token = ++request.current
@@ -101,9 +106,8 @@ export default function PlaygroundPage() {
     setFile(undefined)
     setError('')
     try {
-      if (!/\.csv$/i.test(f.name) || f.size>5*1024*1024) throw Error('Select a CSV file up to 5 MB.')
-      const text = await f.text()
-      if (request.current===token) load(f.name,text)
+      const input = await readCSV(f)
+      if (request.current===token) setFile({name:f.name,input})
     } catch(err) {
       if (request.current===token) setError((err as Error).message)
     } finally {
@@ -112,11 +116,17 @@ export default function PlaygroundPage() {
   }
 
   function sample(i:number) {
-    request.current++
-    const gap = i===1
-    const example = gap ? historical('8',Date.parse('2024-06-03T12:00Z')) : historical('128',Date.parse(initial+'Z'))
-    if (i===2) example.rows[example.rows.length-1] = example.rows.at(-1)!.map((n,j)=>j===1?NaN:n)
-    load(['128_complete.csv','8_gap.csv','128_missing.csv'][i]!,toCSV(example).replace(',NaN,',',,'))
+    const text = i === 1
+      ? toCSV(historical('8', Date.parse('2024-06-03T12:00Z')))
+      : template
+    const lines = text.split('\n')
+    if (i === 2) {
+      const last = lines.pop()!.split(',')
+      last[columns.indexOf('n_bytes')] = ''
+      lines.push(last.join(','))
+    }
+    const name = ['128_complete.csv','8_gap.csv','128_missing.csv'][i]!
+    void upload(new File([lines.join('\n')], name, {type:'text/csv'}))
   }
 
   return <>
@@ -134,14 +144,23 @@ export default function PlaygroundPage() {
             if(files.length===1) void upload(files[0]!)
             else {request.current++;setBusy(false);setFile(undefined);setError('Choose one CSV file.')}
           }}>
-            <input hidden ref={picker} type="file" accept=".csv,text/csv" onChange={e=>{
-              const f=e.target.files?.[0]
-              if(f) void upload(f)
-              e.target.value=''
-            }} />
+            {!file && <svg aria-hidden="true" className="mx-auto mb-3 mt-2 size-9 text-prediction" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16V2m-6 6 6-6 6 6M2 15v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5" />
+            </svg>}
             <h2 className="text-subtitle wrap-anywhere">{file?.name ?? 'Choose an hourly CSV'}</h2>
             <p className="my-2 text-support">{file ? 'Institution '+file.input.id+' · '+file.input.rows.length+' rows · 9 columns' : 'One CESNET institution per file · Up to 5 MB'}</p>
-            <button className="button-primary min-w-36" disabled={busy} onClick={()=>picker.current?.click()}>{busy?'Reading CSV…':file?'Replace File':'Choose CSV'}</button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <label className="button-primary relative min-w-36 overflow-hidden hover:bg-action-hover focus-within:ring-2 focus-within:ring-focus">
+                {busy?'Reading CSV…':file?'Replace File':'Choose CSV'}
+                <input type="file" accept=".csv,text/csv" disabled={busy}
+                  className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event=>{
+                    const selected = event.target.files?.[0]
+                    if (selected) void upload(selected)
+                    event.target.value=''
+                  }} />
+              </label>
+              {file && <button className={secondary} onClick={()=>setFile(undefined)}>Remove file</button>}
+            </div>
             {error && <p className="mt-3 text-highlight" role="alert">{error}</p>}
           </section>
           {!file && <section className={panel}>
@@ -189,7 +208,7 @@ function Inference({input,csv}:{input:Input;csv:boolean}) {
   const model = choice==='Auto' ? full?'Fusion 50/50':'XGBoost Fallback' : choice
   const unavailable = !csv && observed(input)===undefined ? 'No historical target available. Choose a different hour.' : check.error
   useEffect(()=>{
-    if(!running) return
+    if(!running || unavailable) return
     const task = window.setTimeout(()=>{
       try {setResult(predict(features(input),check.sequence,choice))}
       catch(err){setFailure((err as Error).message)}
@@ -197,6 +216,8 @@ function Inference({input,csv}:{input:Input;csv:boolean}) {
     },50)
     return ()=>window.clearTimeout(task)
   },[running,choice,input])
+  const vector = unavailable ? undefined : features(input)
+  const missing = vector?.filter(Number.isNaN).length ?? 0
   const checks = [
     ['Required columns','9 / 9 matched'],
     ['Institution profile',check.profile===undefined?'Unknown':input.id+' found'],
@@ -216,11 +237,12 @@ function Inference({input,csv}:{input:Input;csv:boolean}) {
           <dt className="text-support">{label}</dt><dd className="font-bold wrap-anywhere">{value}</dd>
         </div>)}
       </dl>
-      <p role="status" className="text-caption text-highlight">{unavailable || 'XGBoost · 25 features available'}</p>
+      <p role="status" className="text-caption text-highlight">{unavailable || (missing ? 'XGBoost · '+missing+' of 25 features missing. The model uses its trained defaults.' : 'XGBoost · 25 features available')}</p>
     </section>
-    {!unavailable && <section className={panel}>
-      <label className="flex flex-wrap items-center justify-between gap-2 text-control">Model
-        <select className="form-control" value={choice} disabled={running} onChange={e=>{setChoice(e.target.value as Model);setResult(undefined);setFailure('')}}>
+    {!unavailable && <section className="rounded-panel border border-highlight/30 bg-selected/60 p-inset">
+      <label className="flex flex-wrap items-center justify-between gap-2 text-control text-highlight">
+        {running ? 'Running inference…' : result ? 'Model used' : failure ? 'Inference failed' : 'Ready for inference'}
+        <select aria-label="Model" className="form-control" value={choice} disabled={running} onChange={e=>{setChoice(e.target.value as Model);setResult(undefined);setFailure('')}}>
           {modes.map(m=><option key={m} disabled={!full&&(m==='Fusion 50/50'||m==='LSTM ensemble')}>{m}</option>)}
         </select>
       </label>

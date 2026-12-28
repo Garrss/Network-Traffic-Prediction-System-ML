@@ -128,7 +128,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
               note={(current.predictedBytes > current.previousBytes ? '+' : '') + value(current.predictedBytes - current.previousBytes) + ' vs. previous hour'} />
             <Metric label="Previous-hour baseline" number={value(current.previousBytes)} note={interval(target)} />
           </section>
-          <TrafficChart key={id + target} points={points} unit={unit} onDetails={() => details.current?.showModal()} />
+          <TrafficChart key={id + target} institution={id} points={points} unit={unit} onDetails={() => details.current?.showModal()} />
           <History points={points} id={id} day={day} unit={unit} model={model} />
           <footer className="flex flex-wrap justify-between gap-2 text-caption text-support">
             <span>{current.lstmBytes === null ? 'XGBoost only. The LSTM ensemble needs 24 consecutive hourly observations.'
