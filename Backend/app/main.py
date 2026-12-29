@@ -8,15 +8,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.config import Settings
+from app.config import Settings, load_settings
 from app.system import router
+from app.traffic_api import router as traffic_router
 from app.database import build_engine
 
 logger = logging.getLogger("cesnet.api")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings()
+    settings = settings or load_settings()
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logger.setLevel(settings.log_level)
     engine = build_engine(settings)
@@ -29,10 +30,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if engine is not None:
                 engine.dispose()
 
-    api = FastAPI(title="CESNET Traffic Prediction API", version="0.3.0", lifespan=lifespan)
+    api = FastAPI(title="CESNET Traffic Prediction API", version="0.5.0", lifespan=lifespan)
     api.state.engine = engine
     api.state.settings = settings
     api.include_router(router, prefix="/api/v1")
+    api.include_router(traffic_router, prefix="/api/v1")
 
     @api.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException):

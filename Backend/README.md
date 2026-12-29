@@ -136,3 +136,64 @@ Cache .local/history.parquet menggunakan satu row group per institusi, dengan ko
 - TrafficRepository.coverage menghitung observasi, rentang, jam hilang di dalam rentang dan jumlah pasangan tiap split. Jam tanpa observasi tidak diisi dengan nol. ID yang tidak tersedia menghasilkan tabel kosong pada kueri rentang dan KeyError pada coverage.
 - Gunakan timestamp dengan zona waktu dan batas jam penuh. calendar_features memakai Europe/Prague, load_holidays membaca calendar_by_date.csv. traffic_units mengembalikan GB desimal dan Mbps rata-rata satu jam.
 - Integrasi ini adalah lapisan data internal. Endpoint riwayat dan daftar institusi dijadwalkan pada Phase 05. Readiness Phase 03 tetap memeriksa artefak penelitian dan database secara terpisah dari tes cache.
+
+## Phase 04.5 — PostgreSQL lokal dan Neon
+
+Pilih profil melalui variabel proses CESNET_ENV di PowerShell sebelum menjalankan server, Alembic, atau sinkronisasi. Profil bawaan local membaca .env. Profil neon hanya membaca .env.neon dan tidak beralih otomatis saat koneksi gagal. Variabel proses untuk URL mengalahkan nilai file, jadi jangan gunakan URL global saat berganti profil. Mulai ulang FastAPI setelah mengganti profil. Jika artefak berada di luar root proyek, tetapkan CESNET_ARTIFACT_ROOT juga untuk profil Neon.
+
+~~~powershell
+$env:CESNET_ENV = "local"
+.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+~~~
+
+Untuk Neon, hentikan server dan jalankan dari Backend di sesi PowerShell yang sama.
+
+~~~powershell
+$env:CESNET_ENV = "neon"
+.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+~~~
+
+Periksa /api/v1/system/database dan /api/v1/system/readiness. Kembali ke lokal dengan mengatur CESNET_ENV ke local lalu menjalankan ulang server. Profil ini hanya memilih PostgreSQL. File model dan cache Parquet masih lokal dan diperlukan oleh kedua profil.
+
+### Akses Neon
+
+Simpan URL di Backend/.env.neon yang diabaikan Git. Gunakan database cesnet, port 5432, endpoint satu branch, sslmode=require atau verify-full, dan pertahankan channel_binding dari Neon.
+
+- CESNET_DATABASE_URL memakai hostname dengan -pooler dan role cesnet_app. Proses FastAPI cukup diberi URL ini saja pada deployment. Pool SQLAlchemy mempertahankan hingga tiga koneksi dan mengizinkan dua tambahan. Prepared statements otomatis dinonaktifkan.
+- CESNET_DATABASE_DIRECT_URL memakai hostname tanpa -pooler dan owner untuk Alembic serta app.sync_dataset. Pisahkan rahasia owner dari server produksi. Jangan gunakan role owner untuk API.
+- Pada proyek Neon baru, jalankan alembic upgrade head dengan koneksi direct. Buat role LOGIN cesnet_app melalui SQL dengan kredensial unik tanpa keanggotaan admin. Berikan CONNECT, USAGE skema public, SELECT pada tabel aplikasi dan alembic_version, USAGE sequence, serta INSERT dan UPDATE hanya pada tujuh tabel operasional selain institutions, model_versions dan model_metrics. Tinjau ulang grant saat menambah tabel baru.
+- Pada integrasi awal, 283 baris institutions disalin dari lokal termasuk display_name dan created_at. Tidak ada replikasi otomatis. app.sync_dataset hanya mengisi ID yang belum ada di database aktif dan memperbarui cache bersama. Periksa profil sebelum menjalankannya.
+- Jalankan pytest pada profil lokal untuk tes migrasi DDL lengkap. Profil Neon melewati tes DDL dan memeriksa data yang sudah dipublikasikan. Gunakan alembic check untuk memeriksa kesesuaian metadata. Backup lokal di .local tidak mencakup perubahan Neon setelah penyalinan awal.
+
+## Phase 05 — Historical Traffic API
+
+Setelah migrasi dan sinkronisasi Phase 04, jalankan FastAPI pada profil yang dipilih. Buka /docs untuk mencoba endpoint. Semua operasi di bawah memakai GET dan prefiks /api/v1. Daftar dan detail institusi dibaca dari PostgreSQL. Coverage dan traffic membaca cache Parquet lokal pada kedua profil, tanpa kueri Neon per grafik.
+
+| Path | Hasil |
+|---|---|
+| /institutions | Daftar id dan display_name (nullable) terurut berdasarkan ID numerik asli |
+| /institutions/{id} | Metadata satu institusi |
+| /institutions/{id}/coverage | Observasi awal dan akhir, jumlah observasi, jam kosong internal, jumlah target tiap split yang tersedia |
+| /traffic/history | Observasi per jam, tanpa label target |
+| /traffic/summary | Total byte, GB desimal, paket dan flow, rerata byte per jam dan Mbps |
+| /traffic/patterns | Rerata byte dan jumlah observasi per jam lokal (group_by=hour) atau hari (group_by=weekday, Senin 0) |
+| /traffic/peak | Jam pertama dengan volume maksimum, GB dan Mbps rata-rata pada jam itu |
+| /traffic/protocols | Rasio TCP/UDP berdasarkan byte dan paket per jam sesuai nilai CESNET |
+
+### Rentang dan satuan
+
+Kelima endpoint traffic memerlukan id_institution, start, dan end. Gunakan ISO 8601 dengan Z atau offset zona waktu. Encode tanda plus sebagai %2B di URL. Awal termasuk, akhir tidak termasuk. Rentang harus tepat pada batas jam UTC, minimal 1 jam dan maksimal 8.784 jam (366 hari). Waktu respons dalam UTC. Pengelompokan pola memakai Europe/Prague agar perubahan DST diikuti. Jam yang berulang dihitung dua kali jika kedua observasi ada.
+
+Contoh PowerShell untuk 168 jam sebelum target 14 Juli 2024 pukul 21.00 UTC pada institusi 8.
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1'
+$range = 'id_institution=8&start=2024-07-07T21:00:00Z&end=2024-07-14T21:00:00Z'
+Invoke-RestMethod "$api/institutions/8/coverage"
+Invoke-RestMethod "$api/traffic/summary?$range"
+Invoke-RestMethod "$api/traffic/history?$range&format=playground"
+~~~
+
+Format bawaan records mengembalikan id_institution, start, end, requested_hours, observations dan rows. Format playground mengembalikan id berupa string, target berupa end dalam milidetik Unix dan rows dalam urutan [timestamp_ms, n_bytes, n_flows, n_packets, tcp_udp_ratio_bytes, tcp_udp_ratio_packets, dir_ratio_bytes, dir_ratio_packets]. Pilih start = end dikurangi 168 jam untuk input Playground. API tidak menjalankan inferensi.
+
+Jam hilang tidak diisi nol. Pembagi rerata hanya jumlah observasi yang tersedia, termasuk observasi bernilai nol. Rentang kosong pada ID valid menghasilkan HTTP 200 dengan daftar kosong, total nol, dan rerata atau puncak null. Selisih requested_hours dan observations bisa mencakup waktu di luar rentang data. Gunakan missing_inside_span pada coverage untuk celah internal. HTTP 404 berarti institusi tidak ditemukan pada sumber terkait, 422 berarti parameter tidak valid dan 503 berarti sumber data tidak tersedia.

@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import Settings, load_settings
 from app.main import create_app
 from app.artifacts import FILES, SCHEMAS
 
@@ -27,7 +27,7 @@ def artifact_root():
 
 @pytest.fixture
 def api(artifact_root):
-    return create_app(Settings(_env_file=None, artifact_root=artifact_root, cors_origins=[ORIGIN]))
+    return create_app(Settings(_env_file=None, env="local", database_url=None, artifact_root=artifact_root, cors_origins=[ORIGIN]))
 
 
 def request(api, path, method="GET", **kwargs):
@@ -175,7 +175,7 @@ def test_database_unconfigured(api):
 
 def test_database_offline(artifact_root):
     make_bundle(artifact_root)
-    settings = Settings(_env_file=None, artifact_root=artifact_root,
+    settings = Settings(_env_file=None, env="local", artifact_root=artifact_root,
                         database_url="postgresql+psycopg://app:private@127.0.0.1:1/cesnet")
     api = create_app(settings)
     assert "private" not in repr(settings)
@@ -184,3 +184,16 @@ def test_database_offline(artifact_root):
         assert result.status_code == 503 and not result.json()["checks"]["database"]
         assert "private" not in result.text
     assert request(api, SYSTEM + "/health").status_code == 200
+
+
+def test_configured_database_endpoint():
+    settings = load_settings()
+    if not settings.database_url:
+        pytest.skip("No configured database")
+    api = create_app(settings)
+    try:
+        response = request(api, SYSTEM + "/database")
+        assert response.status_code == 200
+        assert response.json() == {"status": "ready", "checks": {"database": True}}
+    finally:
+        api.state.engine.dispose()

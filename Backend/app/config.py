@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -9,9 +10,12 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="CESNET_", env_file=BACKEND / ".env", env_file_encoding="utf-8"
+        env_prefix="CESNET_", env_file=BACKEND / ".env", env_file_encoding="utf-8-sig",
+        dotenv_filtering="match_prefix", hide_input_in_errors=True
     )
 
+    env: Literal["local", "neon"] = "local"
+    database_direct_url: SecretStr | None = None
     database_url: SecretStr | None = None
     artifact_root: Path = BACKEND.parent
     cors_origins: list[AnyHttpUrl] = ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -32,3 +36,12 @@ class Settings(BaseSettings):
                     or url.username or url.password or "*" in url.host):
                 raise ValueError("Each origin must contain only scheme, host and optional port")
         return values
+
+
+def load_settings() -> Settings:
+    """Select exactly one profile. Never fall back to a local URL in Neon mode."""
+    profile = os.getenv("CESNET_ENV", "local")
+    if profile not in ("local", "neon"):
+        raise ValueError("CESNET_ENV must be local or neon")
+    filename = ".env.neon" if profile == "neon" else ".env"
+    return Settings(_env_file=BACKEND / filename, env=profile)

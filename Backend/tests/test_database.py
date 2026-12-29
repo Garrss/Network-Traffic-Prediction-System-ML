@@ -8,12 +8,15 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from app import models as m
-from app.config import BACKEND, Settings
+from app.config import BACKEND, load_settings
 from app.database import build_engine, database_ready
 
 
 def test_database_roundtrip():
-    engine = build_engine(Settings())
+    settings = load_settings()
+    if settings.env == "neon":
+        pytest.skip("DDL roundtrip is local only")
+    engine = build_engine(settings)
     if engine is None:
         pytest.skip("CESNET_DATABASE_URL not configured")
     schema = "audit_" + uuid4().hex

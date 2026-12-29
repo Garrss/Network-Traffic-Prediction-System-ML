@@ -1,6 +1,6 @@
 from alembic import context
 
-from app.config import Settings
+from app.config import load_settings
 from app.database import build_engine
 from app.models import metadata
 
@@ -15,7 +15,7 @@ provided = context.config.attributes.get("connection")
 if provided is not None:
     migrate(provided)
 else:
-    engine = build_engine(Settings())
+    engine = build_engine(load_settings(), direct=True)
     if engine is None:
         raise RuntimeError("Set CESNET_DATABASE_URL before running migrations")
     try:

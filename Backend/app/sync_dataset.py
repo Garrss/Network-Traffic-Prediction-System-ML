@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.artifacts import FILES, SCHEMAS, UTC
-from app.config import Settings
+from app.config import load_settings
 from app.database import build_engine, database_ready
 from app.models import institutions
 from app.traffic import CACHE, HOUR, MEASURES
@@ -89,12 +89,12 @@ def sync(conn, ids):
 
 
 def main():
-    settings = Settings()
+    settings = load_settings()
     CACHE.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=CACHE.parent) as tmp:
         path = Path(tmp) / CACHE.name
         ids = build(settings.artifact_root, path)
-        engine = build_engine(settings)
+        engine = build_engine(settings, direct=True)
         if not database_ready(engine):
             raise RuntimeError("Check PostgreSQL and Alembic")
         try:

@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.artifacts import FILES, UTC
-from app.config import Settings
+from app.config import load_settings
 from app.database import build_engine
 from app.models import institutions
 from app.sync_dataset import assemble
@@ -67,7 +67,7 @@ def test_time_and_units():
 
 
 def test_published_dataset():
-    settings = Settings()
+    settings = load_settings()
     if not settings.database_url or not CACHE.exists():
         pytest.skip("Run python -m app.sync_dataset first")
     root = settings.artifact_root
