@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_session
 from app.models import institutions
-from app.traffic import HOUR, PRAGUE, TrafficRepository, traffic_units, utc_hour
+from app.traffic import HOUR, MEASURES, PRAGUE, TrafficRepository, traffic_units, utc_hour
 
 router = APIRouter(responses={404: {"description": "Unknown institution"},
                               503: {"description": "Data source unavailable"}})
@@ -172,8 +172,7 @@ def history(data: Data, format: Literal["records", "playground"] = "records") ->
     """Hourly UTC measurements, excluding labels and missing hours."""
     window, rows = data
     if format == "playground":
-        fields = ["n_bytes", "n_flows", "n_packets", "tcp_udp_ratio_bytes",
-                  "tcp_udp_ratio_packets", "dir_ratio_bytes", "dir_ratio_packets"]
+        fields = MEASURES
         if any(row[k] is None for row in rows for k in fields):
             raise HTTPException(422, "Incomplete Playground measurement")
         return PlaygroundInput(id=str(window["id_institution"]),

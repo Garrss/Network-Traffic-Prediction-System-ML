@@ -220,3 +220,43 @@ Invoke-RestMethod "$api/evaluations/models"
 Sumber utama adalah data/processed/fixed_fusion_50_50/test_operational_predictions.parquet. Saat pertama dibaca atau waktu modifikasi berkas atau manifest berubah, backend memeriksa SHA-256 terhadap manifest, skema, jumlah target dan rumus prediksi. Fusion memakai rerata LSTM dan XGBoost pada 278.610 target bersama. GRU berfungsi sebagai pembanding. Pada 2.216 target lainnya, lstmBytes, gruBytes dan fusionBytes bernilai null, fallback bernilai true dan predictedBytes sama dengan xgbBytes.
 
 Skor berasal dari reports/tables/fixed_fusion_test dan benchmark dari reports/tables/hourly_cycle_benchmark/summary.json. API menyajikan replay hasil penelitian. Nilai observedBytes tersedia di respons untuk evaluasi historis dan tidak boleh digunakan sebagai fitur target. Tautan ke Playground memerlukan cache riwayat Phase 05 untuk institusi di luar tiga contoh bawaan.
+
+## Phase 07 — ML Inference Engine
+
+Pasang dependensi di lingkungan Backend sebelum menjalankan Uvicorn seperti pada bagian awal panduan.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-ml.txt
+.\.venv\Scripts\python.exe -m pip check
+~~~
+
+Engine CPU dimuat saat request inferensi pertama, termasuk GET status. Setiap proses memeriksa konfigurasi dan SHA-256 sebelum memuat 174 pohon XGBoost serta bobot LSTM seed 42, 43, 44. Profil institusi memakai log1p median target split train. Model dan profil disimpan di memori per proses. Mulai ulang server setelah mengganti artefak. API baca tetap tersedia jika dependensi ML tidak terpasang. Gunakan /inference/status untuk menguji pemuatan model, terpisah dari /system/readiness.
+
+| Endpoint di bawah /api/v1 | Fungsi |
+| --- | --- |
+| GET /inference/status | Memeriksa pemuatan 283 profil, 25 fitur dan 3 LSTM untuk horizon 1 jam |
+| POST /inference/historical | Membaca cache Phase 05 selama 168 jam sebelum target |
+| POST /inference/predict | Menerima input JSON format Playground tanpa menyimpan baris ke database |
+
+Contoh body historical untuk jam target 12.00–13.00 UTC.
+
+~~~json
+{"id_institution":241,"target":"2024-07-10T12:00:00Z","model":"Auto"}
+~~~
+
+Untuk mencoba kedua jalur dari PowerShell, gunakan contoh berikut saat server aktif.
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1'
+Invoke-RestMethod "$api/inference/status"
+$body = '{"id_institution":241,"target":"2024-07-10T12:00:00Z","model":"Auto"}'
+Invoke-RestMethod "$api/inference/historical" -Method Post -ContentType 'application/json' -Body $body
+$window = Invoke-RestMethod "$api/traffic/history?format=playground&id_institution=241&start=2024-07-03T12:00:00Z&end=2024-07-10T12:00:00Z"
+Invoke-RestMethod "$api/inference/predict" -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $window -Depth 5)
+~~~
+
+Untuk predict, id berupa string numerik. Target dan timestamp baris memakai milidetik Unix. Setiap baris berisi [timestamp, n_bytes, n_flows, n_packets, tcp_udp_ratio_bytes, tcp_udp_ratio_packets, dir_ratio_bytes, dir_ratio_packets]. Kirim maksimal 168 jam unik pada interval [target - 168 jam, target). Observasi satu jam dan 168 jam sebelum target wajib ada. Fitur kalender mengikuti Europe/Prague dan daftar libur penelitian. Tanggal di luar kalender dianggap tidak terdaftar sebagai hari libur.
+
+Pilihan model meliputi Auto (bawaan), XGBoost, LSTM ensemble dan Fusion 50/50. Auto memakai rerata XGBoost dan LSTM bila 24 jam terakhir lengkap. Jika ada jam hilang, Auto memakai XGBoost Fallback. Memaksa LSTM atau Fusion dengan riwayat tidak lengkap menghasilkan 422. Profil tidak dikenal menghasilkan 404 dan kegagalan memuat model atau cache menghasilkan 503. observedHours24 menunjukkan jumlah jam yang tersedia, missingFeatures mencantumkan fitur hilang, dan predictedBytes adalah prediksi yang dipilih. Nilai aktual tidak digunakan sebagai input maupun dikirim dalam respons.
+
+Impor [koleksi Postman Phase 07](CESNET-Inference.postman_collection.json) untuk 9 skenario dengan 18 pemeriksaan. Pengujian regresi membandingkan hasil dengan replay menggunakan toleransi numerik benchmark CPU sebesar 1.000 byte atau 0,001 persen.

@@ -14,7 +14,7 @@ from app.config import BACKEND
 CACHE = BACKEND / ".local/history.parquet"
 HOUR = timedelta(hours=1)
 PRAGUE = ZoneInfo("Europe/Prague")
-MEASURES = ["n_bytes", "n_packets", "n_flows", "tcp_udp_ratio_bytes",
+MEASURES = ["n_bytes", "n_flows", "n_packets", "tcp_udp_ratio_bytes",
             "tcp_udp_ratio_packets", "dir_ratio_bytes", "dir_ratio_packets"]
 
 

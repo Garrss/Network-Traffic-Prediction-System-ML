@@ -1,0 +1,334 @@
+{
+  "info": {
+    "name": "CESNET - Phase 07 ML Inference",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Status engine",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/inference/status",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.status === 'ready' && r.profiles === 283 && r.features === 25 && r.lstmMembers === 3).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Fusion otomatis",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(!r.fallback && r.model === 'Fusion 50/50' && r.predictedBytes === (r.xgbBytes + r.lstmBytes) / 2 && Math.abs(r.predictedBytes - 22118877.12757349) < 1000).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Fallback otomatis",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 8,\n  \"target\": \"2024-06-03T12:00:00Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.fallback && r.lstmBytes === null && r.fusionBytes === null && r.predictedBytes === r.xgbBytes && r.observedHours24 === 23).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 XGBoost",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\",\n  \"model\": \"XGBoost\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.model === 'XGBoost' && r.predictedBytes === r.xgbBytes).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 LSTM ensemble",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\",\n  \"model\": \"LSTM ensemble\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.model === 'LSTM ensemble' && r.predictedBytes === r.lstmBytes).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Input JSON dengan dua observasi",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/predict",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"241\",\n  \"target\": 1720612800000,\n  \"rows\": [\n    [\n      1720008000000,\n      12000000,\n      135,\n      2000,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ],\n    [\n      1720609200000,\n      13000000,\n      140,\n      2100,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ]\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.previousBytes === 13000000 && r.fallback && r.predictedBytes === r.xgbBytes).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Fusion dengan jam hilang",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 8,\n  \"target\": \"2024-06-03T12:00:00Z\",\n  \"model\": \"Fusion 50/50\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.error === 'This model requires 24 consecutive hours').to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Tolak data jam target",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/predict",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"241\",\n  \"target\": 1720612800000,\n  \"rows\": [\n    [\n      1720008000000,\n      12000000,\n      135,\n      2000,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ],\n    [\n      1720609200000,\n      13000000,\n      140,\n      2100,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ],\n    [\n      1720612800000,\n      13000000,\n      140,\n      2100,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ]\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.error.includes('before target')).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Institusi tidak dikenal",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 999999,\n  \"target\": \"2024-07-10T12:00:00Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "pm.test('Hasil sesuai skenario', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.error === 'Unknown institution profile').to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
