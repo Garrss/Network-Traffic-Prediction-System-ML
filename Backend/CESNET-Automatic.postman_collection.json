@@ -1,0 +1,416 @@
+{
+  "info": {
+    "name": "CESNET - Phase 11 Automatic Prediction",
+    "description": "Jalankan berurutan. Setiap iterasi menyimpan tiga jadwal. Buka ulang request 12 setelah worker selesai.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "scheduleId",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "runId",
+      "value": "0",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Buat jadwal dalam keadaan jeda",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"hours\": 24,\n  \"interval_seconds\": 5,\n  \"limit\": 0.05,\n  \"auto_start\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const r = pm.response.json();",
+              "pm.collectionVariables.set('scheduleId', String(r.id || 0));",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.status==='paused' && r.nextRunAt===null).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Prediksi jam pertama",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/control",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"run_now\",\n  \"revision\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.collectionVariables.set('runId', String(r.rows[0].runId));",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.elapsedHours===1 && r.rows[0].model==='Fusion 50/50' && Math.abs(r.rows[0].predictedBytes-22118877.13)<1000 && Math.abs(r.rows[0].reservedBytes-3*r.rows[0].predictedBytes)<.01).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Penjelasan hasil tersimpan",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/runs/{{runId}}/explanation",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.factors.length===49 && r.lstmWeight===.5).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Tolak revisi lama",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/control",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"run_now\",\n  \"revision\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(!!r.error).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Periksa duplikasi",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.predictions===1 && r.rows.length===1).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Hentikan jadwal",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/control",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"cancel\",\n  \"revision\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.status==='cancelled' && r.rows.length===1).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Jadwal fallback",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 8,\n  \"start\": \"2024-06-03T12:00:00Z\",\n  \"hours\": 1,\n  \"interval_seconds\": 5,\n  \"limit\": 0.05,\n  \"auto_start\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const r = pm.response.json();",
+              "pm.collectionVariables.set('scheduleId', String(r.id || 0));",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.hours===1 && r.revision===0).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Prediksi fallback",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/control",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"run_now\",\n  \"revision\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.collectionVariables.set('runId', String(r.rows[0].runId));",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.status==='completed' && r.rows[0].fallback && r.rows[0].observedHours24===23).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Penjelasan fallback",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}/runs/{{runId}}/explanation",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.factors.length===25 && r.lstmWeight===0).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Tolak interval 0",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"hours\": 24,\n  \"interval_seconds\": 0,\n  \"limit\": 0.05,\n  \"auto_start\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(!!r.error).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Prediksi otomatis satu jam",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/automatic",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"hours\": 1,\n  \"interval_seconds\": 5,\n  \"limit\": 0.01,\n  \"auto_start\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const r = pm.response.json();",
+              "pm.collectionVariables.set('scheduleId', String(r.id || 0));",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(r.status==='running' && !!r.nextRunAt && r.policy==='xgboost').to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Baca jadwal otomatis",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/automatic/{{scheduleId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(['running','completed'].includes(r.status) && r.policy==='xgboost').to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Daftar jadwal",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/automatic",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('Hasil sesuai skenario', () => pm.expect(Array.isArray(r) && r.length>0).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

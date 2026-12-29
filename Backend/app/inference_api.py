@@ -80,9 +80,13 @@ def load_engine(root):
 
 
 def engine_for(request):
+    return engine_for_root(request.app.state.settings.artifact_root)
+
+
+def engine_for_root(root):
     try:
         with load_lock:
-            return load_engine(request.app.state.settings.artifact_root)
+            return load_engine(root)
     except Exception as exc:
         raise HTTPException(503, "Inference engine unavailable") from exc
 

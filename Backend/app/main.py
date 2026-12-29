@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 from time import perf_counter
@@ -8,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.automatic import worker
+from app.automatic_api import router as automatic_router
 from app.bandwidth_api import router as bandwidth_router
 from app.config import Settings, load_settings
 from app.forecast_api import router as forecast_router
@@ -28,16 +31,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if engine is not None:
+            app.state.stop_automatic = False
+            app.state.automatic_loop = asyncio.get_running_loop()
+            app.state.automatic_wake = asyncio.Event()
+            scheduler = asyncio.create_task(worker(app))
         try:
             yield
         finally:
             if engine is not None:
+                app.state.stop_automatic = True
+                app.state.automatic_wake.set()
+                await scheduler
+                del app.state.automatic_loop
                 engine.dispose()
 
-    api = FastAPI(title="CESNET Traffic Prediction API", version="0.10.0", lifespan=lifespan)
+    api = FastAPI(title="CESNET Traffic Prediction API", version="0.11.0", lifespan=lifespan)
     api.state.engine = engine
     api.state.settings = settings
     api.include_router(router, prefix="/api/v1")
+    api.include_router(automatic_router, prefix="/api/v1")
     api.include_router(simulation_router, prefix="/api/v1")
     api.include_router(bandwidth_router, prefix="/api/v1")
     api.include_router(inference_router, prefix="/api/v1")

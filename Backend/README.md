@@ -384,3 +384,50 @@ Mode precomputed membaca hasil uji beku. Mode inference menghitung ulang setiap 
 - MAE dan RMSE dalam GB membandingkan prediksi sebelum margin dengan aktual. WAPE dan congestion berupa fraksi. WAPE bernilai null bila total trafik aktual nol. Volume reservasi, pemborosan dan kekurangan dihitung sesudah margin. Keputusan, prediksi, hasil aktual dan metrik disimpan di tabel operasional.
 
 Impor [koleksi Simulation Engine](CESNET-Simulation.postman_collection.json) dan jalankan berurutan satu iterasi. Harapkan 15 request dan 30 pemeriksaan lulus. Koleksi menggunakan sessionId otomatis dan menyimpan tiga sesi pada database aktif. Contoh 1D menghasilkan 24 target dengan kongesti 12,5%. Contoh 3D institusi 8 mode inference Shared Test menghasilkan 44 target yang memenuhi syarat.
+
+## Phase 11 — Automatic Prediction
+
+FastAPI menjalankan worker saat lifespan aplikasi aktif. Setiap jadwal memproses satu institusi menggunakan riwayat CESNET, satu jam target per eksekusi. Interval eksekusi adalah waktu nyata antarpekerjaan. Mode ini tidak mengambil trafik langsung dari router. Menutup browser tidak menghentikan worker. Bila server dimatikan, jadwal tetap tersimpan dan dilanjutkan pada jam yang belum diproses setelah server aktif kembali. Worker tidak mengejar jam yang terlewat secara serentak.
+
+### Setup
+
+1. Gunakan lingkungan ML Phase 07 dan pastikan cache trafik serta artefak penelitian tersedia.
+2. Pilih profil PostgreSQL yang diinginkan, jalankan migrasi dan verifikasi referensi model dari folder Backend. Pada Neon jalankan kedua perintah administratif dari lingkungan yang memiliki koneksi direct.
+
+~~~powershell
+$env:CESNET_ENV = 'local'
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.sync_models
+.\.venv\Scripts\python.exe -m alembic check
+~~~
+
+3. Jalankan kembali Uvicorn seperti pada bagian awal panduan dengan lifespan aktif. Akun FastAPI hanya memerlukan hak operasional. Migrasi 0002 menambahkan automatic_schedules, kolom schedule_id pada prediction_runs, relasi institusi dan kunci unik per jadwal serta jam target. Jika cesnet_app sudah tersedia pada migrasi skema public, migrasi memberi SELECT, INSERT, UPDATE pada tabel jadwal dan USAGE pada sequence terkait. Tidak ada perubahan data sesi Phase 10.
+4. Gunakan API hanya di lingkungan tepercaya. Belum ada autentikasi atau pembatasan per pengguna. Semua pengguna profil yang sama dapat mengakses jadwal di database itu. Lokal dan Neon independen. Worker memeriksa database pada startup, saat jadwal dibuat atau diubah, serta secara berkala. Ketika tidak ada jadwal aktif, interval pemeriksaan ulang adalah 15 menit. Koneksi tersebut dapat membangunkan database Neon.
+
+### Demo lima detik
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1/automatic'
+$body = '{"id_institution":241,"start":"2024-07-10T12:00:00Z","hours":24,"interval_seconds":5,"limit":0.05,"auto_start":true}'
+$job = Invoke-RestMethod $api -Method Post -ContentType 'application/json' -Body $body
+Start-Sleep -Seconds 10
+$job = Invoke-RestMethod "$api/$($job.id)"
+$job.rows | Format-Table hourStart,model,predictedBytes,reservedMbps
+$body = @{action='pause';revision=$job.revision} | ConvertTo-Json
+Invoke-RestMethod "$api/$($job.id)/control" -Method Post -ContentType 'application/json' -Body $body
+~~~
+
+| Metode dan path di bawah /api/v1 | Fungsi |
+| --- | --- |
+| POST /automatic | Buat jadwal, HTTP 201. Default 24 jam, interval 3.600 detik, limit 0,05 dan mulai segera |
+| GET /automatic | Riwayat terbaru. Parameter opsional id_institution, limit jumlah jadwal dan before untuk halaman berikutnya |
+| GET /automatic/{id} | Progres, waktu eksekusi, prediksi dan reservasi yang tersimpan, alasan jam dilewati |
+| POST /automatic/{id}/control | Kirim action dan revision dari detail terbaru |
+| GET /automatic/{id}/runs/{run_id}/explanation | Baca kontribusi fitur XAI yang disimpan saat prediksi dibuat |
+
+Durasi 1, 24, 48 atau 72 jam harus muat seluruhnya di split uji. Gunakan timestamp tepat pada batas jam dengan zona waktu. nextTarget adalah jam data penelitian. nextRunAt adalah waktu eksekusi server, dikirim dalam UTC. Interval antara 5 dan 3.600 detik dihitung setelah pekerjaan selesai. Setiap POST pembuatan menghasilkan jadwal tersendiri, walaupun parameternya sama.
+
+- Pilih auto_start false untuk membuat jadwal paused. Gunakan run_now dari paused atau failed untuk menjalankan satu jam. Gunakan resume untuk mengaktifkan worker segera, pause untuk menjeda jadwal running dan cancel untuk berhenti permanen. Hasil yang sudah diproses tetap tersedia.
+- Worker dan perintah pengguna mengunci baris jadwal. HTTP 409 menandakan revision sudah berubah atau transisi tidak sah. Baca ulang detail sebelum mengirim perintah berikutnya. Jam dengan lag satu jam atau mingguan yang hilang dicatat di skipped. Kegagalan proses membuat status failed tanpa mengonsumsi jam target. Periksa error sebelum mencoba lagi.
+- Batas kongesti 5% memakai Fusion dengan fallback XGBoost. Batas 1% memakai XGBoost secara langsung. Penjelasan mengikuti model yang dipakai untuk reservasi. Hanya observasi sebelum target yang dipakai. Hasil prediksi, alokasi dan XAI disimpan dalam transaksi yang sama dengan pembaruan progres.
+- Impor [koleksi Automatic Prediction](CESNET-Automatic.postman_collection.json). Satu iterasi berurutan berisi 13 request dan 26 pemeriksaan. Tiga jadwal akan tersimpan. Request 11 membuat jadwal otomatis satu jam. Ulangi request 12 hingga status completed jika worker masih berjalan.
