@@ -22,6 +22,7 @@ Choice = Literal["Auto", "XGBoost", "LSTM ensemble", "Fusion 50/50"]
 class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: Choice = "Auto"
+    explain: bool = Field(default=False, strict=True, description="Include local weighted effects in bytes")
 
 
 class Historical(Options):
@@ -33,6 +34,27 @@ class Playground(Options):
     id: Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,8})$")]
     target: Count
     rows: Annotated[list[Row], Field(min_length=1, max_length=168)]
+
+
+class Factor(BaseModel):
+    source: Literal["XGBoost", "LSTM"]
+    key: str
+    value: FiniteFloat | None
+    contributionBytes: FiniteFloat
+
+
+class Explanation(BaseModel):
+    """Previous bytes + reference correction + weighted factors + floor + numerical error."""
+    xgbMethod: Literal["TreeSHAP"] | None
+    lstmMethod: Literal["Integrated Gradients"] | None
+    xgbWeight: FiniteFloat
+    lstmWeight: FiniteFloat
+    lstmReferenceBytes: FiniteFloat | None
+    referenceCorrectionBytes: FiniteFloat
+    floorAdjustmentBytes: FiniteFloat
+    numericalErrorBytes: FiniteFloat
+    changeBytes: FiniteFloat
+    factors: list[Factor]
 
 
 class Prediction(BaseModel):
@@ -47,6 +69,7 @@ class Prediction(BaseModel):
     fallback: bool
     observedHours24: int
     missingFeatures: list[str]
+    explanation: Explanation | None = None
 
 
 @lru_cache(maxsize=1)
@@ -82,7 +105,7 @@ def from_ms(value):
         raise HTTPException(422, "Invalid timestamp") from exc
 
 
-def run(engine, institution, target, history, choice):
+def run(engine, institution, target, history, choice, explain):
     if institution not in engine.profiles:
         raise HTTPException(404, "Unknown institution profile")
     if target - HOUR not in history:
@@ -93,7 +116,7 @@ def run(engine, institution, target, history, choice):
             target - i * HOUR not in history for i in range(1, 25)):
         raise HTTPException(422, "This model requires 24 consecutive hours")
     try:
-        return Prediction(**engine.predict(institution, target, history, choice))
+        return Prediction(**engine.predict(institution, target, history, choice, explain=explain))
     except Exception as exc:
         raise HTTPException(503, "Inference failed") from exc
 
@@ -105,7 +128,7 @@ def status(request: Request):
             "lstmMembers": len(engine.nets), "horizonHours": 1}
 
 
-@router.post("/inference/historical")
+@router.post("/inference/historical", response_model_exclude_unset=True)
 def historical(request: Request, payload: Historical, repo: Repo) -> Prediction:
     """Only read observations in [target - 168 hours, target)."""
     target = boundary(payload.target)
@@ -114,10 +137,10 @@ def historical(request: Request, payload: Historical, repo: Repo) -> Prediction:
     except (OSError, pa.ArrowException) as exc:
         raise HTTPException(503, "Traffic cache unavailable") from exc
     return run(engine_for(request), payload.id_institution, target,
-               {r["time"]: r for r in rows}, payload.model)
+               {r["time"]: r for r in rows}, payload.model, payload.explain)
 
 
-@router.post("/inference/predict")
+@router.post("/inference/predict", response_model_exclude_unset=True)
 def predict(request: Request, payload: Playground) -> Prediction:
     """Accept the format returned by /traffic/history?format=playground, in Unix ms."""
     target = boundary(from_ms(payload.target))
@@ -127,4 +150,4 @@ def predict(request: Request, payload: Playground) -> Prediction:
         if time in history or not target - 168 * HOUR <= time < target:
             raise HTTPException(422, "Expected unique hours in the 168 hours before target")
         history[time] = dict(zip(MEASURES, values, strict=True))
-    return run(engine_for(request), int(payload.id), target, history, payload.model)
+    return run(engine_for(request), int(payload.id), target, history, payload.model, payload.explain)

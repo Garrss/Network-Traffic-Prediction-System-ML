@@ -1,0 +1,255 @@
+{
+  "info": {
+    "name": "CESNET - Phase 08 Explainable AI",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Fusion",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\",\n  \"explain\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json(), e = r.explanation;",
+              "pm.test('Model dan bobot', () => {",
+              "  pm.expect(r.model).to.eql('Fusion 50/50');",
+              "  pm.expect(e.xgbWeight).to.eql(0.5);",
+              "  pm.expect(e.lstmWeight).to.eql(1 - e.xgbWeight);",
+              "});",
+              "pm.test('Jumlah faktor', () => {",
+              "  pm.expect(e.factors.filter(f => f.source === 'XGBoost').length).to.eql(25);",
+              "  pm.expect(e.factors.filter(f => f.source === 'LSTM').length).to.eql(24);",
+              "});",
+              "pm.test('Rekonstruksi prediksi', () => {",
+              "  const sum = e.factors.reduce((n,f) => n + f.contributionBytes, 0);",
+              "  const total = r.previousBytes + e.referenceCorrectionBytes + sum + e.floorAdjustmentBytes + e.numericalErrorBytes;",
+              "  pm.expect(Math.abs(total - r.predictedBytes) < 1).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 XGBoost Fallback",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 8,\n  \"target\": \"2024-06-03T12:00:00Z\",\n  \"explain\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json(), e = r.explanation;",
+              "pm.test('Model dan bobot', () => {",
+              "  pm.expect(r.model).to.eql('XGBoost Fallback');",
+              "  pm.expect(e.xgbWeight).to.eql(1);",
+              "  pm.expect(e.lstmWeight).to.eql(1 - e.xgbWeight);",
+              "});",
+              "pm.test('Jumlah faktor', () => {",
+              "  pm.expect(e.factors.filter(f => f.source === 'XGBoost').length).to.eql(25);",
+              "  pm.expect(e.factors.filter(f => f.source === 'LSTM').length).to.eql(0);",
+              "});",
+              "pm.test('Rekonstruksi prediksi', () => {",
+              "  const sum = e.factors.reduce((n,f) => n + f.contributionBytes, 0);",
+              "  const total = r.previousBytes + e.referenceCorrectionBytes + sum + e.floorAdjustmentBytes + e.numericalErrorBytes;",
+              "  pm.expect(Math.abs(total - r.predictedBytes) < 1).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 XGBoost",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\",\n  \"explain\": true,\n  \"model\": \"XGBoost\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json(), e = r.explanation;",
+              "pm.test('Model dan bobot', () => {",
+              "  pm.expect(r.model).to.eql('XGBoost');",
+              "  pm.expect(e.xgbWeight).to.eql(1);",
+              "  pm.expect(e.lstmWeight).to.eql(1 - e.xgbWeight);",
+              "});",
+              "pm.test('Jumlah faktor', () => {",
+              "  pm.expect(e.factors.filter(f => f.source === 'XGBoost').length).to.eql(25);",
+              "  pm.expect(e.factors.filter(f => f.source === 'LSTM').length).to.eql(0);",
+              "});",
+              "pm.test('Rekonstruksi prediksi', () => {",
+              "  const sum = e.factors.reduce((n,f) => n + f.contributionBytes, 0);",
+              "  const total = r.previousBytes + e.referenceCorrectionBytes + sum + e.floorAdjustmentBytes + e.numericalErrorBytes;",
+              "  pm.expect(Math.abs(total - r.predictedBytes) < 1).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 LSTM ensemble",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/historical",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_institution\": 241,\n  \"target\": \"2024-07-10T12:00:00Z\",\n  \"explain\": true,\n  \"model\": \"LSTM ensemble\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json(), e = r.explanation;",
+              "pm.test('Model dan bobot', () => {",
+              "  pm.expect(r.model).to.eql('LSTM ensemble');",
+              "  pm.expect(e.xgbWeight).to.eql(0);",
+              "  pm.expect(e.lstmWeight).to.eql(1 - e.xgbWeight);",
+              "});",
+              "pm.test('Jumlah faktor', () => {",
+              "  pm.expect(e.factors.filter(f => f.source === 'XGBoost').length).to.eql(0);",
+              "  pm.expect(e.factors.filter(f => f.source === 'LSTM').length).to.eql(24);",
+              "});",
+              "pm.test('Rekonstruksi prediksi', () => {",
+              "  const sum = e.factors.reduce((n,f) => n + f.contributionBytes, 0);",
+              "  const total = r.previousBytes + e.referenceCorrectionBytes + sum + e.floorAdjustmentBytes + e.numericalErrorBytes;",
+              "  pm.expect(Math.abs(total - r.predictedBytes) < 1).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Custom JSON",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/inference/predict",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"241\",\n  \"target\": 1720612800000,\n  \"rows\": [\n    [\n      1720008000000,\n      12000000,\n      135,\n      2000,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ],\n    [\n      1720609200000,\n      13000000,\n      140,\n      2100,\n      0.5,\n      0.5,\n      0.5,\n      0.5\n    ]\n  ],\n  \"explain\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json(), e = r.explanation;",
+              "pm.test('Model dan bobot', () => {",
+              "  pm.expect(r.model).to.eql('XGBoost Fallback');",
+              "  pm.expect(e.xgbWeight).to.eql(1);",
+              "  pm.expect(e.lstmWeight).to.eql(1 - e.xgbWeight);",
+              "});",
+              "pm.test('Jumlah faktor', () => {",
+              "  pm.expect(e.factors.filter(f => f.source === 'XGBoost').length).to.eql(25);",
+              "  pm.expect(e.factors.filter(f => f.source === 'LSTM').length).to.eql(0);",
+              "});",
+              "pm.test('Rekonstruksi prediksi', () => {",
+              "  const sum = e.factors.reduce((n,f) => n + f.contributionBytes, 0);",
+              "  const total = r.previousBytes + e.referenceCorrectionBytes + sum + e.floorAdjustmentBytes + e.numericalErrorBytes;",
+              "  pm.expect(Math.abs(total - r.predictedBytes) < 1).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

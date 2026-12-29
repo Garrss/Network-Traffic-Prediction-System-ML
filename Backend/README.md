@@ -260,3 +260,81 @@ Untuk predict, id berupa string numerik. Target dan timestamp baris memakai mili
 Pilihan model meliputi Auto (bawaan), XGBoost, LSTM ensemble dan Fusion 50/50. Auto memakai rerata XGBoost dan LSTM bila 24 jam terakhir lengkap. Jika ada jam hilang, Auto memakai XGBoost Fallback. Memaksa LSTM atau Fusion dengan riwayat tidak lengkap menghasilkan 422. Profil tidak dikenal menghasilkan 404 dan kegagalan memuat model atau cache menghasilkan 503. observedHours24 menunjukkan jumlah jam yang tersedia, missingFeatures mencantumkan fitur hilang, dan predictedBytes adalah prediksi yang dipilih. Nilai aktual tidak digunakan sebagai input maupun dikirim dalam respons.
 
 Impor [koleksi Postman Phase 07](CESNET-Inference.postman_collection.json) untuk 9 skenario dengan 18 pemeriksaan. Pengujian regresi membandingkan hasil dengan replay menggunakan toleransi numerik benchmark CPU sebesar 1.000 byte atau 0,001 persen.
+
+## Phase 08 — Explainable AI
+
+Tambahkan `"explain": true` pada JSON POST /api/v1/inference/historical atau POST /api/v1/inference/predict. Tanpa opsi tersebut kontrak Phase 07 tetap berlaku dan backend melewati penghitungan kontribusi. Impor [koleksi Postman XAI](CESNET-XAI.postman_collection.json) untuk 5 skenario dan 20 pemeriksaan.
+
+~~~json
+{"id_institution":241,"target":"2024-07-10T12:00:00Z","model":"Auto","explain":true}
+~~~
+
+Objek explanation menjelaskan satu prediksi untuk satu jam. factors diurutkan menurut besar kontribusi absolut. Setiap entri berisi model sumber, nama fitur, nilai masukan dan contributionBytes yang sudah dikalikan bobot model. Gunakan pasangan source dan key untuk mengidentifikasi faktor. Nilai positif menaikkan estimasi dan negatif menurunkannya sebelum pembatasan minimum nol. Pengaruh pada model tidak membuktikan penyebab perubahan trafik.
+
+- TreeSHAP memakai pred_contribs dari XGBoost untuk menguraikan koreksi terhadap jam sebelumnya. Nilai dasar berasal dari elemen bias terakhir. Nilai fitur null dapat memiliki kontribusi karena percabangan data hilang yang dipelajari model.
+- Integrated Gradients memakai 64 titik kuadratur Gauss–Legendre dari jendela konstan sebesar rerata 24 jam menuju input aktual dalam ruang log1p GB. Kontribusi dihitung terhadap rata-rata koreksi ketiga LSTM sebelum pembatasan nol. Nilai jam sebelumnya yang ditambahkan di luar jaringan dipertahankan tetap. lstmReferenceBytes menyimpan rerata dalam byte.
+- Fusion memakai bobot 0,5 untuk masing-masing model dan menghasilkan 49 entri. Auto dengan riwayat berlubang memakai 25 entri XGBoost saja. Pilihan eksplisit LSTM menghasilkan 24 entri. Bobot sudah diterapkan satu kali.
+
+Cocokkan hasil dalam satuan byte dengan persamaan berikut.
+
+~~~text
+predictedBytes = previousBytes
+               + explanation.referenceCorrectionBytes
+               + sum(explanation.factors[].contributionBytes)
+               + explanation.floorAdjustmentBytes
+               + explanation.numericalErrorBytes
+~~~
+
+referenceCorrectionBytes merangkum koreksi dasar kedua model sesuai bobot. floorAdjustmentBytes mengembalikan efek pembatasan nol pada XGBoost dan setiap anggota LSTM. numericalErrorBytes menyatakan selisih akibat integrasi numerik dan presisi komputasi. Nilai ini terpisah dari galat prediksi terhadap trafik aktual. Penjelasan tidak membaca observasi target dan tidak membutuhkan label.
+
+## Phase 09 — Dynamic Bandwidth Allocation
+
+Gunakan profil dependensi requirements-ml.txt dari Phase 07. Tombol Allocate bandwidth pada halaman Bandwidth Simulation memakai API berikut. Untuk Postman, impor [koleksi bandwidth](CESNET-Bandwidth.postman_collection.json) dan jalankan satu iterasi berisi 11 request serta 22 pemeriksaan.
+
+| Endpoint di bawah /api/v1 | Penggunaan |
+| --- | --- |
+| GET /bandwidth/report | Empat skenario penelitian dan 14 nilai Matched Waste. Data diambil dari reports/tables/bandwidth_reservations_t4. |
+| POST /bandwidth/allocate | Reservasi satu jam menggunakan inferensi langsung dari riwayat sebelum target. Memerlukan cache Phase 05 dan engine Phase 07. |
+| POST /bandwidth/simulate | Replay 1–72 keputusan per jam dari hasil uji Phase 06. Perhitungan aktual dilakukan setelah penentuan reservasi. |
+
+Contoh PowerShell dari folder Backend setelah Uvicorn aktif.
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1/bandwidth'
+$body = '{"id_institution":241,"target":"2024-07-10T12:00:00Z","limit":0.05,"policy":"auto"}'
+Invoke-RestMethod "$api/allocate" -Method Post -ContentType 'application/json' -Body $body
+$window = '{"id_institution":241,"start":"2024-07-10T12:00:00Z","hours":24,"population":"operational","limit":0.05,"policy":"auto"}'
+Invoke-RestMethod "$api/simulate" -Method Post -ContentType 'application/json' -Body $window
+~~~
+
+Pada contoh pertama, prediksi sekitar 22.118.877 byte menghasilkan reservasi 66.356.631 byte atau rerata 0,14746 Mbps selama satu jam. Pada contoh kedua, reservasi total sekitar 2,60818 GB dengan 3 jam kekurangan dari 24 jam. Batas kongesti merupakan sasaran kalibrasi agregat. Satu institusi atau periode singkat dapat melampaui sasaran tersebut.
+
+### Kebijakan
+
+Sesuai notebook 10, auto memilih pemenang kalibrasi di allocation_plan.json. Pada limit 0.05 digunakan fusion dengan reservasi tiga kali prediksi. Pada limit 0.01 digunakan xgboost dengan margin residual P99 sesuai kategori median trafik training dan blok enam jam Europe/Prague. Semua kebijakan memakai parameter beku. Tidak ada penyesuaian dengan trafik aktual target.
+
+| policy | Dasar reservasi |
+| --- | --- |
+| static | P99 trafik training institusi |
+| persistence | Trafik jam sebelumnya |
+| xgboost | Prediksi XGBoost |
+| fusion | Fusion 50/50 dengan fallback XGBoost |
+| fusion_floor | Fusion dengan batas bawah gamma kali trafik jam sebelumnya bila jam tersebut sibuk |
+| lstm | Ensemble LSTM dengan 24 jam lengkap |
+| hybrid | Trafik jam sebelumnya bila sibuk, selain itu Fusion. Memerlukan 24 jam lengkap. |
+
+Jam sebelumnya dinilai sibuk bila trafiknya mencapai P95 training institusi. Population shared mengecualikan target fallback dan mendukung tujuh kebijakan. Operational mempertahankan fallback dan mengecualikan kebijakan lstm serta hybrid. Request allocate memerlukan riwayat yang memenuhi syarat inferensi. Waktu harus tepat pada batas jam dengan zona waktu eksplisit.
+
+### Membaca replay
+
+- reservedBytes adalah baseBytes ditambah marginBytes. reservedMbps adalah rata-rata laju selama satu jam. GB memakai 1.000.000.000 byte.
+- wasteBytes adalah bagian reservasi yang tersisa. shortfallBytes adalah selisih positif saat observasi melebihi reservasi. congestion adalah proporsi jam dengan shortfall positif.
+- requestedHours sama dengan targets ditambah missingHours dan excludedHours. missingHours tidak memiliki baris prediksi. excludedHours memiliki prediksi tetapi gugur dari shared karena fallback. Hanya targets menjadi penyebut kongesti.
+- Kesalahan input menghasilkan 422. Institusi atau rentang tanpa target yang memenuhi syarat menghasilkan 404. Kegagalan akses sumber data menghasilkan 503.
+- Replay menghitung keputusan satu jam secara bergulir untuk setiap target. Semua reservasi independen per institusi. API menghitung rekomendasi tanpa mengubah konfigurasi jaringan atau menyimpan sesi di PostgreSQL.
+
+Jalankan pemeriksaan penuh dari folder Backend untuk membandingkan 24 kombinasi populasi, kebijakan dan limit terhadap laporan keseluruhan serta jam sibuk.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m app.verify_bandwidth
+~~~

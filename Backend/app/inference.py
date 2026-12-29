@@ -85,24 +85,29 @@ class Engine:
         return window, np.array([[cols[k] for k in self.names]], dtype=np.float32)
 
     @torch.inference_mode()
-    def predict(self, institution, target, history, choice):
+    def predict(self, institution, target, history, choice, explain=False):
         window, features = self.features(institution, target, history)
         prior = window[-1]
         matrix = xgb.DMatrix(features, feature_names=self.names, nthread=2)
-        xgb_bytes = max(0., prior + GB * float(self.booster.predict(matrix)[0]))
+        raw_xgb = prior + GB * float(self.booster.predict(matrix)[0])
+        xgb_bytes = max(0., raw_xgb)
+        raw_lstm = []
         lstm = fusion = None
         count = int(np.isfinite(window).sum())
         if count == 24:
             sequence = torch.from_numpy(np.log1p(window / GB).astype("float32")).reshape(1, 24, 1)
-            members = [max(0., prior / GB + net(sequence).item()) * GB for net in self.nets]
-            lstm = float(np.mean(members))
+            raw_lstm = [(prior / GB + net(sequence).item()) * GB for net in self.nets]
+            lstm = float(np.mean(np.maximum(raw_lstm, 0.)))
             fusion = (xgb_bytes + lstm) / 2
         model = choice if choice != "Auto" else ("Fusion 50/50" if count == 24 else "XGBoost Fallback")
         predicted = {"Fusion 50/50": fusion, "LSTM ensemble": lstm,
                      "XGBoost": xgb_bytes, "XGBoost Fallback": xgb_bytes}[model]
-        return dict(institutionId=str(institution), hourStart=target, model=model,
+        result = dict(institutionId=str(institution), hourStart=target, model=model,
                     previousBytes=int(prior), xgbBytes=xgb_bytes, lstmBytes=lstm,
                     fusionBytes=fusion, predictedBytes=predicted, observedHours24=count,
                     missingFeatures=[key for key, v in zip(self.names, features[0]) if np.isnan(v)],
                     fallback=model == "XGBoost Fallback")
-
+        if explain:
+            from app.attribution import explain as attribution
+            result["explanation"] = attribution(self, matrix, features, window, raw_xgb, raw_lstm, result)
+        return result
