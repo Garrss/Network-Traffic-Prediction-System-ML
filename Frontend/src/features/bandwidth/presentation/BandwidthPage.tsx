@@ -1,3 +1,4 @@
+import { AllocationDialog } from './AllocationDialog'
 import { PageNotice } from '@/app/PageState'
 import { Icon } from '@/app/Icon'
 import { useEffect, useRef, useState } from 'react'
@@ -123,6 +124,7 @@ function Simulation({ report, population, mode, onChange }: Props) {
     <div className={`grid min-w-0 grid-cols-1 ${matched ? 'gap-[var(--panel-gap)]' : 'gap-2.5 xl:gap-1.5'}`}>
       <div className="panel flex flex-wrap items-center justify-between gap-2 py-2">
         <Options<Mode> title="Congestion Limit" value={mode} onChange={onChange} options={[[.01, '1%'], [.05, '5%'], ['matched', 'Matched Waste']]} />
+        {!matched && <AllocationDialog scenario={scenario} />}
         <div className="text-support max-md:text-caption xl:text-right">
           {matched ? 'Exploratory analysis / Shared test / ' + gb(scenario.targets) + ' institution-hours' : <>
             <strong className="text-main">{gb(scenario.targets)} institution-hours / {gb(scenario.busyTargets)} busy-hour targets</strong>

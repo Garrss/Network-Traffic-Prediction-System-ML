@@ -1,8 +1,7 @@
 import { LoadingPanel, PageBoundary } from './PageState'
 import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import { BandwidthPage, PopulationSelector } from '@/features/bandwidth/presentation/BandwidthPage'
-import type { Mode, Population } from '@/features/bandwidth/domain/scenario'
-import bandwidth from '@/features/bandwidth/infrastructure/report.json'
+import type { Mode, Population, Report } from '@/features/bandwidth/domain/scenario'
 import { DashboardLayout } from './DashboardLayout'
 import { resolvePage } from './navigation'
 import { ForecastPage } from '@/features/forecast/presentation/ForecastPage'
@@ -11,6 +10,7 @@ import type { Evaluation } from '@/features/evaluation/domain/evaluation'
 import { getJson, Remote } from './Remote'
 
 const PlaygroundPage = lazy(() => import('@/features/playground/presentation/PlaygroundPage'))
+const loadBandwidth = (signal: AbortSignal) => getJson<Report>('/bandwidth/report', signal)
 const loadEvaluation = (signal: AbortSignal) => getJson<Evaluation>('/evaluations/models', signal)
 
 function subscribe(onChange: () => void) {
@@ -33,7 +33,9 @@ export function App() {
         ) : page.id === 'model-evaluation' ? (
           <Remote load={loadEvaluation} label="evaluation">{report => <EvaluationPage report={report} />}</Remote>
         ) : simulation ? (
-          <BandwidthPage report={bandwidth} population={population} mode={mode} onChange={setMode} />
+          <Remote load={loadBandwidth} label="bandwidth report">{report =>
+            <BandwidthPage report={report} population={population} mode={mode} onChange={setMode} />
+          }</Remote>
         ) : (
           <Suspense fallback={<LoadingPanel label="Loading models…" />}><PlaygroundPage query={hash.split('?')[1]} /></Suspense>
         )}

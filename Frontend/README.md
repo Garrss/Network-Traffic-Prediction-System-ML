@@ -27,7 +27,9 @@ Jalankan `node scripts/export_evaluation.mjs` untuk memperbarui `src/features/ev
 
 Halaman `#bandwidth-simulation` memakai hasil simulasi historis per institusi dan jam. Pilih Shared Test (7 kebijakan) atau Operational Test (5 kebijakan), lalu batas 1% atau 5%. Batas berlaku pada congestion keseluruhan. Klik label grafik, batang shortfall, atau nama kebijakan untuk membuka rinciannya. Tombol P membuka tabel skenario aktif dan Escape menutup dialog.
 
-Jalankan `node scripts/export_bandwidth.mjs` untuk memperbarui ekspor dari folder `reports/tables/bandwidth_reservations_t4` pada proyek CESNET. Hasil utama mengikuti `allocation_plan.json`, `validation_calibration_curve.csv`, `validation_check.csv`, dan `test_allocation_scores.csv`. Matched Waste hanya memakai baris Test dari `post_hoc_v2/matched_congestion.csv` untuk membandingkan estimasi pada tingkat congestion yang sama. Pilihan populasi sebelumnya tetap tersimpan ketika kembali ke batas 1% atau 5%.
+Halaman mengambil laporan melalui `GET /api/v1/bandwidth/report`. Pilih **Allocate bandwidth** pada batas 1% atau 5%, tentukan institusi, waktu UTC dan kebijakan, kemudian pilih **Calculate reservation**. Pilihan 1h menjalankan inferensi satu jam. Pilihan 1D, 2D dan 3D memutar ulang prediksi uji per jam selama 24, 48 atau 72 jam. Untuk mencoba fallback, gunakan Operational Test 5% dengan institusi 8 pada 3 Juni 2024 pukul 12 UTC. Tabel membedakan volume reservasi dalam GB dan laju rata-rata dalam Mbps. Matched Waste hanya untuk analisis eksplorasi.
+
+Jalankan `node scripts/export_bandwidth.mjs` untuk memperbarui ekspor referensi pengujian dari folder `reports/tables/bandwidth_reservations_t4` pada proyek CESNET. Hasil utama mengikuti `allocation_plan.json`, `validation_calibration_curve.csv`, `validation_check.csv`, dan `test_allocation_scores.csv`. Matched Waste hanya memakai baris Test dari `post_hoc_v2/matched_congestion.csv` untuk membandingkan estimasi pada tingkat congestion yang sama. Pilihan populasi sebelumnya tetap tersimpan ketika kembali ke batas 1% atau 5%.
 
 ## Tema CESNET
 
@@ -81,3 +83,15 @@ Mode Historical Data mengirim ID, jam target dan pilihan model ke `POST /api/v1/
 Di Prediction Playground pilih Historical Data lalu Run Inference. Bagian Why this forecast? memperlihatkan perubahan terhadap jam sebelumnya, bobot model, nilai masukan dan lima kontribusi terbesar. Buka How the numbers add up untuk melihat perhitungan lengkap dan faktor lainnya. Nilai aktual tetap tersembunyi hingga Reveal observed traffic. Gunakan backend Phase 08 yang mendukung opsi explain.
 
 Untuk CSV, seluruh data tetap di browser. What if traffic had been different? mengganti satu nilai trafik setiap kali dengan rerata jam yang tersedia dalam 24 jam terakhir, termasuk pengujian lag mingguan sebagai salah satu input yang diganti. Aplikasi menghitung ulang fitur dan menampilkan lima perubahan terbesar terhadap prediksi asli. Ini merupakan uji sensitivitas lokal. Jangan menjumlahkan perubahan dari skenario terpisah atau menafsirkannya sebagai TreeSHAP maupun Integrated Gradients.
+
+## Simulation Engine
+
+Buka Bandwidth Simulation, pilih batas 1% atau 5%, lalu Allocate bandwidth. Pilih durasi 1D, 2D atau 3D. Quick preview tidak menyimpan hasil. Pilihan Saved session memakai prediksi tersimpan atau inferensi ulang setiap jam. Klik Create session, lalu gunakan Play, Pause, Step 1 hour atau Finish all. Cancel session mengakhiri sesi permanen dan mempertahankan hasil parsial.
+
+Grafik menampilkan volume reservasi, trafik aktual dan prediksi dalam GB. Arahkan kursor atau fokuskan satu jam untuk membaca nilainya. Jam yang dilewati tercantum beserta alasannya. Playback hanya berjalan selama tampilan aktif. Pilih Pause sebelum keluar agar status tersimpan sebagai paused. Buka Saved simulations untuk melanjutkan sesi pada profil database yang sama. Bila terjadi konflik revisi, gunakan Reload untuk membaca progres terbaru.
+
+## Automatic Prediction
+
+Buka Traffic Forecast, pilih institusi dan jam target, lalu klik Automatic prediction. Waktu awal di dialog ditampilkan dalam UTC. Pilih durasi 1 jam, 1D, 2D atau 3D sesuai sisa waktu pada dataset. Pilih interval 1 jam, 1 menit atau 5 detik untuk demo. Start immediately menjalankan jam pertama segera setelah jadwal dibuat. Hapus centang untuk memulai dalam keadaan paused.
+
+Daftar Saved schedules dapat dibuka kembali meskipun browser sudah ditutup. Klik Refresh untuk melihat progres terbaru atau Explain untuk membaca penjelasan XAI dari satu hasil. Next CESNET hour adalah jam historis yang akan diprediksi. Next scheduled run menampilkan waktu nyata di zona waktu komputer. Worker berjalan di FastAPI dan memerlukan migrasi 0002 serta profil ML. Lihat [panduan backend](../Backend/README.md).

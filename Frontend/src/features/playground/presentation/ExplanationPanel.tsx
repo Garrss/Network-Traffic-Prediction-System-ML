@@ -24,7 +24,7 @@ function inputValue(f: Factor, value: (bytes: number) => string) {
   return f.value.toLocaleString('en-GB', { maximumFractionDigits: 4 })
 }
 
-type Props = { result: Prediction; value: (bytes: number) => string }
+type Props = { result: Pick<Prediction, 'model' | 'bytes' | 'explanation' | 'sensitivity'>; value: (bytes: number) => string }
 
 export function ExplanationPanel({ result, value }: Props) {
   const e = result.explanation

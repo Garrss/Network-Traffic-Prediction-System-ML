@@ -1,3 +1,4 @@
+import { AutomaticDialog } from './AutomaticDialog'
 import { Remote, useRemote } from '@/app/Remote'
 import { forecastsFor, loadCatalogue, type Catalogue } from '../infrastructure/replayRepository'
 import { MetricRow } from '@/app/MetricRow'
@@ -44,7 +45,7 @@ function Replay({ info }: { info: Catalogue }) {
     function shortcut(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'f') return
       if (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable],dialog')) return
-      if (details.current && !details.current.open) details.current.showModal()
+      if (details.current && !document.querySelector('dialog[open]')) details.current.showModal()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
@@ -88,6 +89,7 @@ function Replay({ info }: { info: Catalogue }) {
             <option value="GB">GB / hour</option><option>Mbps</option>
           </select>
         </label>
+        <AutomaticDialog id={id} target={target} last={Date.parse(info.hours.at(-1)!)} />
         <div className="my-auto ml-auto text-right text-caption text-support">
           Time zone<br />{timeZone} · CEST
         </div>
