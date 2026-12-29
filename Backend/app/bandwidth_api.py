@@ -106,6 +106,12 @@ def allocate(request: Request, payload: Allocation, repo: Repo) -> Reservation:
                            **decision.model_dump())
 
 
+def outcome(decision: Decision, observed: int) -> Outcome:
+    delta = observed - decision.reservedBytes
+    return Outcome(**decision.model_dump(), observedBytes=observed,
+                   wasteBytes=max(-delta, 0.), shortfallBytes=max(delta, 0.), congested=delta > 0)
+
+
 @router.post("/bandwidth/simulate")
 def simulate(request: Request, payload: Simulation) -> Replay:
     """Replay independent, rolling one-hour decisions on the frozen test split."""
@@ -128,10 +134,7 @@ def simulate(request: Request, payload: Simulation) -> Replay:
             if payload.population == "shared" and pred.fallback:
                 continue
             decision = reserve(pred, profile, cfg)
-            delta = pred.observedBytes - decision.reservedBytes
-            rows.append(Outcome(**decision.model_dump(), observedBytes=pred.observedBytes,
-                                wasteBytes=max(-delta, 0.), shortfallBytes=max(delta, 0.),
-                                congested=delta > 0))
+            rows.append(outcome(decision, pred.observedBytes))
         if not rows:
             raise HTTPException(404, "No eligible forecasts for this window")
         return Replay(id_institution=payload.id_institution, population=payload.population,

@@ -338,3 +338,49 @@ Jalankan pemeriksaan penuh dari folder Backend untuk membandingkan 24 kombinasi 
 ~~~powershell
 .\.venv\Scripts\python.exe -m app.verify_bandwidth
 ~~~
+
+## Phase 10 — Simulation Engine
+
+Sesi menyimpan keputusan per jam untuk 1D (24), 2D (48), atau 3D (72) di PostgreSQL profil aktif. Seluruh jendela harus berada di periode uji mulai 2 Juni 2024 pukul 22.00 UTC hingga sebelum 14 Juli 2024 pukul 22.00 UTC. Waktu mulai wajib tepat pada batas jam. Setiap prediksi memiliki horizon satu jam. Saat maju ke jam berikutnya, observasi yang baru terungkap dapat menjadi input model.
+
+### Persiapan
+
+Gunakan skema Phase 03, sinkronisasi institusi Phase 04 dan dependensi ML Phase 07. Untuk database baru, pilih profil lalu jalankan registrasi berikut sekali dari Backend. Perintah ini aman diulang. Registrasi Neon menggunakan koneksi direct dari lingkungan administrasi, sedangkan FastAPI tetap menggunakan role aplikasi.
+
+~~~powershell
+$env:CESNET_ENV = 'local'
+.\.venv\Scripts\python.exe -m app.sync_models
+~~~
+
+Lima referensi yang diverifikasi adalah fusion, xgboost, lstm, previous_hour dan train_p99. Versi diidentifikasi dengan SHA-256 konfigurasi beku. Tidak ada migrasi skema baru. PostgreSQL lokal dan Neon menyimpan riwayat yang terpisah. Semua pengguna yang dapat menjangkau API memakai daftar bersama pada profil tersebut. Gunakan di lingkungan tepercaya karena API belum memiliki autentikasi per pengguna.
+
+### Menggunakan API
+
+| Endpoint di bawah /api/v1 | Perilaku |
+| --- | --- |
+| POST /simulations | Membuat sesi pending dan mengembalikan 201, id dan revision 0 |
+| GET /simulations?limit=20 | Mengurutkan sesi terbaru lebih dahulu. Untuk halaman berikutnya gunakan before dengan id terakhir |
+| GET /simulations/{id} | Membuka status, kemajuan, metrik, baris yang sudah diproses dan daftar skipped |
+| POST /simulations/{id}/control | Menjalankan satu action dengan revision terkini |
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1/simulations'
+$body = '{"id_institution":241,"start":"2024-07-10T12:00:00Z","hours":24,"policy":"auto","population":"operational","limit":0.05,"source":"precomputed"}'
+$s = Invoke-RestMethod $api -Method Post -ContentType 'application/json' -Body $body
+foreach ($action in 'start','step','pause','resume','finish') {
+    $cmd = @{action=$action; revision=$s.revision} | ConvertTo-Json
+    $s = Invoke-RestMethod "$api/$($s.id)/control" -Method Post -ContentType 'application/json' -Body $cmd
+    $s | Select-Object id,status,revision,elapsedHours
+}
+$s.metrics
+~~~
+
+Mode precomputed membaca hasil uji beku. Mode inference menghitung ulang setiap jam dari riwayat 168 jam sebelumnya, tanpa observasi target. Aturan policy, population dan limit mengikuti Phase 09. Perubahan konfigurasi model, rencana alokasi atau manifest prediksi menolak kelanjutan sesi dengan 409. Sesi yang sudah tersimpan tetap bisa dibaca.
+
+- start dan resume menandai sesi running. Frontend mengirim step berikutnya saat Play aktif dan sesudah respons sebelumnya selesai. Tanpa klien yang memanggil step, waktu simulasi tidak maju sendiri. Gunakan pause sebelum menutup tampilan untuk menyimpan status paused.
+- step memproses satu jam. Saat pending atau paused, satu langkah manual meninggalkan sesi paused sampai jam terakhir. finish memproses semua jam tersisa dalam satu transaksi. cancel mempertahankan hasil parsial. Sesi completed dan cancelled tidak menerima perintah lagi.
+- Setiap perintah valid menaikkan revision. Permintaan dengan revision lama atau transisi tidak sah menghasilkan 409. Baca ulang sesi sebelum mencoba lagi. Kunci baris dan transaksi PostgreSQL melindungi sesi dari pembaruan bersamaan. Kegagalan pemrosesan membatalkan perubahan perintah tersebut.
+- elapsedHours sama dengan metrics.targets ditambah missingHours dan excludedHours. skipped mencantumkan timestamp dan alasan. missing_weekly berarti observasi 168 jam sebelumnya tidak tersedia. shared_only berarti fallback dikecualikan dari Shared Test. Jam tanpa data tidak dianggap nol.
+- MAE dan RMSE dalam GB membandingkan prediksi sebelum margin dengan aktual. WAPE dan congestion berupa fraksi. WAPE bernilai null bila total trafik aktual nol. Volume reservasi, pemborosan dan kekurangan dihitung sesudah margin. Keputusan, prediksi, hasil aktual dan metrik disimpan di tabel operasional.
+
+Impor [koleksi Simulation Engine](CESNET-Simulation.postman_collection.json) dan jalankan berurutan satu iterasi. Harapkan 15 request dan 30 pemeriksaan lulus. Koleksi menggunakan sessionId otomatis dan menyimpan tiga sesi pada database aktif. Contoh 1D menghasilkan 24 target dengan kongesti 12,5%. Contoh 3D institusi 8 mode inference Shared Test menghasilkan 44 target yang memenuhi syarat.
