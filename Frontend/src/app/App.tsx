@@ -5,14 +5,13 @@ import type { Mode, Population } from '@/features/bandwidth/domain/scenario'
 import bandwidth from '@/features/bandwidth/infrastructure/report.json'
 import { DashboardLayout } from './DashboardLayout'
 import { resolvePage } from './navigation'
-import { createListForecasts } from '@/features/forecast/application/listForecasts'
-import { replayRepository } from '@/features/forecast/infrastructure/replayRepository'
 import { ForecastPage } from '@/features/forecast/presentation/ForecastPage'
 import { EvaluationPage } from '@/features/evaluation/presentation/EvaluationPage'
-import evaluation from '@/features/evaluation/infrastructure/report.json'
+import type { Evaluation } from '@/features/evaluation/domain/evaluation'
+import { getJson, Remote } from './Remote'
 
 const PlaygroundPage = lazy(() => import('@/features/playground/presentation/PlaygroundPage'))
-const listForecasts = createListForecasts(replayRepository)
+const loadEvaluation = (signal: AbortSignal) => getJson<Evaluation>('/evaluations/models', signal)
 
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -30,9 +29,9 @@ export function App() {
       <PopulationSelector value={population} onChange={setPopulation} />}>
       <PageBoundary key={hash} title={page.title}>
         {page.id === 'traffic-forecast' ? (
-          <ForecastPage listForecasts={listForecasts} />
+          <ForecastPage />
         ) : page.id === 'model-evaluation' ? (
-          <EvaluationPage report={evaluation} />
+          <Remote load={loadEvaluation} label="evaluation">{report => <EvaluationPage report={report} />}</Remote>
         ) : simulation ? (
           <BandwidthPage report={bandwidth} population={population} mode={mode} onChange={setMode} />
         ) : (

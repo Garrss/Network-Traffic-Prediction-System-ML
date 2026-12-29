@@ -1,20 +1,35 @@
-import type { ForecastRepository } from '../application/listForecasts'
+import { getJson } from '@/app/Remote'
+import { createListForecasts } from '../application/listForecasts'
 import type { HourlyForecast } from '../domain/forecast'
-import replayUrl from './replay.json?url'
 
-function isForecast(row: HourlyForecast) {
-  return typeof row?.institutionId === 'string' && Number.isFinite(Date.parse(row.hourStart))
-    && [row.predictedBytes, row.previousBytes, row.observedBytes, row.xgbBytes, row.lstmBytes ?? 0]
-      .every(value => Number.isFinite(value) && value >= 0)
-    && row.lstmBytes !== undefined
+export interface Catalogue {
+  institutions: number[]
+  hours: string[]
 }
 
-export const replayRepository: ForecastRepository = {
-  async list() {
-    const response = await fetch(replayUrl)
-    if (!response.ok) throw new Error('Replay unavailable')
-    const rows = await response.json()
-    if (!Array.isArray(rows) || !rows.every(isForecast)) throw new Error('Invalid replay')
-    return rows
-  },
+export async function loadCatalogue(signal: AbortSignal) {
+  const data = await getJson<Catalogue>('/forecasts/institutions', signal)
+  if (!data.institutions.length || !data.institutions.every(Number.isSafeInteger)
+    || !data.hours.length || !data.hours.every(t => Number.isFinite(Date.parse(t)))) {
+    throw new Error('Invalid forecast catalogue')
+  }
+  return data
+}
+
+export function forecastsFor(id: string) {
+  return (signal: AbortSignal) => createListForecasts({
+    async list() {
+      const rows = await getJson<HourlyForecast[]>('/forecasts?id_institution=' + encodeURIComponent(id), signal)
+      if (!Array.isArray(rows) || !rows.every(row => row.institutionId === id
+        && Number.isFinite(Date.parse(row.hourStart))
+        && [row.predictedBytes, row.previousBytes, row.observedBytes, row.xgbBytes]
+          .every(value => Number.isFinite(value) && value >= 0)
+        && [row.lstmBytes, row.gruBytes, row.fusionBytes].every(value =>
+          row.fallback ? value === null : typeof value === 'number' && Number.isFinite(value) && value >= 0)
+        && row.predictedBytes === (row.fallback ? row.xgbBytes : row.fusionBytes))) {
+        throw new Error('Invalid replay')
+      }
+      return rows
+    },
+  })()
 }

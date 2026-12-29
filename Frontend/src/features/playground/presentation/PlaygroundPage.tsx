@@ -1,10 +1,14 @@
+import { ExplanationPanel } from './ExplanationPanel'
+import { sensitivity } from '../application/explanation'
+import { inferHistorical } from '../infrastructure/inference'
 import { ScenarioMenu, SelectionSummary, type Scenario } from './Scenarios'
-import { transition, type Run } from '../application/run'
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { transition, type Run, type Prediction } from '../application/run'
+import { getJson, useRemote } from '@/app/Remote'
+import { useMemo, useEffect, useReducer, useRef, useState } from 'react'
 import { convert, date, time } from '@/features/forecast/application/replay'
 import { columns, features, HOUR, readCSV, toCSV, validate, type Input, type Model } from '../application/input'
 import { predict } from '../application/predict'
-import { historical, institutions, observed } from '../infrastructure/historical'
+import { historical, institutions, observed, splitWindow } from '../infrastructure/historical'
 
 const initial = '2024-07-10T12:00'
 const examples = ['Complete history', 'Gap in history', 'Missing last value']
@@ -60,7 +64,7 @@ function Preview({input}:{input: Input}) {
   </section>
 }
 
-function Result({result,actual}:{result:ReturnType<typeof predict>;actual?:number}) {
+function Result({result,actual}:{result:Prediction;actual?:number}) {
   const [reveal,setReveal] = useState(false)
   const [unit,setUnit] = useState<'Mbps'|'GB'>('Mbps')
   const value = (bytes:number)=>convert(bytes,unit).toFixed(6).replace(/(\.\d{3})0+$/, '$1')+' '+unit
@@ -80,6 +84,7 @@ function Result({result,actual}:{result:ReturnType<typeof predict>;actual?:numbe
       {([['LSTM ensemble',result.lstm],['XGBoost',result.xgb]] as const).map(([label,n])=>
         <p key={label} className="flex flex-wrap justify-between gap-1 py-2">{label}<strong className="text-main">{n===null?'Unavailable':value(n)}</strong></p>)}
     </div>
+    <ExplanationPanel result={result} value={value} />
     {actual !== undefined && (reveal ? <div className="mt-2 border-t border-highlight/30 pt-3">
       <p>Observed traffic · {value(actual)}</p><p>Absolute error · {value(Math.abs(actual-result.bytes))}</p>
     </div> : <button className={secondary+' mt-3 w-full'} onClick={()=>setReveal(true)}>Reveal observed traffic</button>)}
@@ -90,8 +95,9 @@ export default function PlaygroundPage({ query }: { query?: string }) {
   const params = new URLSearchParams(query)
   const institution = params.get('institution') ?? ''
   const hour = Number(params.get('target'))
-  const fromChart = institutions.includes(institution) && hour >= Date.parse('2024-06-02T22:00Z')
+  const fromChart = /^\d{1,9}$/.test(institution) && hour >= Date.parse('2024-06-02T22:00Z')
     && hour < Date.parse('2024-07-14T22:00Z') && hour % HOUR === 0
+  const options = fromChart && !institutions.includes(institution) ? [institution, ...institutions] : institutions
   const [csv,setCsv] = useState(false)
   const [id,setId] = useState(fromChart ? institution : '128')
   const [stamp,setStamp] = useState(fromChart ? new Date(hour).toISOString().slice(0,16) : initial)
@@ -125,7 +131,22 @@ export default function PlaygroundPage({ query }: { query?: string }) {
   const [busy,setBusy] = useState(false)
   const request = useRef(0)
   const target = Date.parse(stamp+'Z')
-  const input = csv ? file?.input : stamp && Number.isFinite(target) ? historical(id,target) : undefined
+  const remote = !csv && !institutions.includes(id) && Number.isFinite(target)
+  const load = useMemo(() => async (signal: AbortSignal) => {
+    if (!remote) return null
+    const params = new URLSearchParams({
+      id_institution: id, format: 'playground',
+      start: new Date(target - 168 * HOUR).toISOString(),
+      end: new Date(target + HOUR).toISOString(),
+    })
+    const window = await getJson<Input>('/traffic/history?' + params, signal)
+    if (window.id !== id) throw new Error('Unexpected institution')
+    return splitWindow(window, target)
+  }, [remote, id, target])
+  const { data, status } = useRemote(load, 'historical traffic')
+  const input = csv ? file?.input : remote ? data?.input
+    : stamp && Number.isFinite(target) ? historical(id,target) : undefined
+  const actual = remote ? data?.actual : input && !csv ? observed(input) : undefined
 
   async function upload(f:File) {
     const token = ++request.current
@@ -168,7 +189,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
     </div>
     {summary && input ? <div className="grid min-w-0 grid-cols-1 gap-5 @min-[43rem]:grid-cols-[1fr_1.65fr]">
       <SelectionSummary input={input} count={validate(input).count} />
-      <Inference key={revision} input={input} csv={false} onReview={review} summary simulateFailure={scenario === 'failure'} />
+      <Inference actual={actual} key={revision} input={input} csv={false} onReview={review} summary simulateFailure={scenario === 'failure'} />
     </div> : <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] max-md:gap-4 @min-[43rem]:grid-cols-[1fr_1.12fr]">
       <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)] max-md:gap-4">
         {csv ? <>
@@ -212,7 +233,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
           <h2 className="mb-3 text-subtitle">Historical selection</h2>
           <label className="grid gap-1 text-support">Institution
             <select ref={selection} className="form-control" value={id} onChange={e=>setId(e.target.value)}>
-              {institutions.map(k=><option key={k} value={k}>Institution {k}</option>)}
+              {options.map(k=><option key={k} value={k}>Institution {k}</option>)}
             </select>
           </label>
           <div className="my-3 flex flex-wrap gap-3 text-support">
@@ -232,14 +253,15 @@ export default function PlaygroundPage({ query }: { query?: string }) {
         </section>}
         {input && input.rows.length>0 && <Preview input={input} />}
       </div>
-      {input ? <Inference onReview={review} key={csv?'csv'+request.current:id+stamp} input={input} csv={csv} /> :
+      {remote && status ? status : input ? <Inference actual={actual} onReview={review} key={csv?'csv'+request.current:id+stamp} input={input} csv={csv} /> :
         csv ? <Template /> : <p className={panel} role="status">Choose a valid date and hour.</p>}
     </div>}
-    <p className="text-caption text-support">{csv?'Files stay in your browser. Calendar flags use the CESNET dataset period.':'Observed traffic stays hidden until you reveal it.'}</p>
+    <p className="text-caption text-support">{csv?'Files stay in your browser. Calendar flags use the CESNET dataset period.':'FastAPI uses only prior hours. Observed traffic stays hidden until you reveal it.'}</p>
   </>
 }
 
 interface InferenceProps {
+  actual?: number
   input: Input
   csv: boolean
   summary?: boolean
@@ -247,10 +269,10 @@ interface InferenceProps {
   onReview: () => void
 }
 
-function Inference({input,csv,summary,simulateFailure,onReview}:InferenceProps) {
+function Inference({actual,input,csv,summary,simulateFailure,onReview}:InferenceProps) {
   const check = validate(input)
   const initialRun: Run = simulateFailure
-    ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run the local model.' }
+    ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run inference.' }
     : { status: 'ready', choice: 'Auto' }
   const [run,dispatch] = useReducer(transition, initialRun)
   const { choice, status } = run
@@ -259,18 +281,27 @@ function Inference({input,csv,summary,simulateFailure,onReview}:InferenceProps) 
   const failure = status === 'failed' ? run.message : ''
   const full = check.count===24
   const model = choice==='Auto' ? full?'Fusion 50/50':'XGBoost Fallback' : choice
-  const unavailable = !csv && observed(input)===undefined ? 'No historical target available. Choose a different hour.' : check.error
+  const unavailable = !csv && actual===undefined ? 'No historical target available. Choose a different hour.' : check.error
   useEffect(()=>{
     if(!running || unavailable) return
-    const task = window.setTimeout(()=>{
+    const controller = new AbortController()
+    async function execute() {
       try {
-        dispatch({type:'success',result:predict(features(input),check.sequence,choice)})
+        const result: Prediction = csv ? predict(features(input), check.sequence, choice)
+          : await inferHistorical(input, choice, controller.signal)
+        if (csv) result.sensitivity = sensitivity(input, result.bytes, sample =>
+          predict(features(sample), validate(sample).sequence, choice).bytes)
+        if (!controller.signal.aborted) dispatch({type:'success',result})
       } catch(err) {
-        dispatch({type:'failure',message:err instanceof Error ? err.message : 'Unable to run the selected model.'})
+        if (!controller.signal.aborted) dispatch({type:'failure',message:err instanceof Error ? err.message : 'Unable to run the selected model.'})
       }
-    },50)
-    return ()=>window.clearTimeout(task)
-  },[running,choice,input,unavailable])
+    }
+    const task = window.setTimeout(execute, 50)
+    return () => {
+      window.clearTimeout(task)
+      controller.abort()
+    }
+  },[running,choice,input,unavailable,csv])
   const vector = unavailable ? undefined : features(input)
   const missing = vector?.filter(Number.isNaN).length ?? 0
   const checks = [
@@ -299,7 +330,7 @@ function Inference({input,csv,summary,simulateFailure,onReview}:InferenceProps) 
     <strong className="self-start rounded-control bg-selected px-6 py-1 text-caption uppercase text-highlight">
       {running?'Running':failure?'Failed':result?'Complete':status === 'cancelled'?'Cancelled':full?'Ready':'Fallback'}
     </strong>
-    {result ? <Result result={result} actual={observed(input)} /> : <div>
+    {result ? <Result result={result} actual={actual} /> : <div>
       <h2 className="text-metric">{failure?'Inference failed':running?'Running inference':full?'Model available':'XGBoost Fallback'}</h2>
       <p className="mt-3 text-support">{full?'Fusion 50/50 uses the LSTM ensemble and XGBoost.':'The LSTM needs 24 consecutive hours. XGBoost can use this history.'}</p>
     </div>}
@@ -332,6 +363,6 @@ function Inference({input,csv,summary,simulateFailure,onReview}:InferenceProps) 
       {progress}
       {!result && actions}
     </section>}
-    {result && <><Result result={result} actual={csv?undefined:observed(input)} />{actions}</>}
+    {result && <><Result result={result} actual={actual} />{actions}</>}
   </div>
 }

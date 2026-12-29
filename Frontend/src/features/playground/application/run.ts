@@ -1,7 +1,11 @@
+import type { Explanation } from './explanation'
 import type { Model } from './input'
 import type { predict } from './predict'
 
-type Prediction = ReturnType<typeof predict>
+export type Prediction = ReturnType<typeof predict> & {
+  explanation?: Explanation
+  sensitivity?: { mean: number; effects: { lag: number; change: number }[] }
+}
 export type Run =
   | { status: 'ready' | 'running' | 'cancelled'; choice: Model }
   | { status: 'failed'; choice: Model; message: string }

@@ -1,50 +1,38 @@
-import { LoadingPanel } from '@/app/PageState'
+import { Remote, useRemote } from '@/app/Remote'
+import { forecastsFor, loadCatalogue, type Catalogue } from '../infrastructure/replayRepository'
 import { MetricRow } from '@/app/MetricRow'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { HourlyForecast } from '../domain/forecast'
 import { amount, date, HOUR, indexForecasts, interval, replayWindow, time, timeZone, type Point, type Unit } from '../application/replay'
 import { TrafficChart } from './TrafficChart'
-
-interface Props {
-  listForecasts: () => Promise<readonly HourlyForecast[]>
-}
 
 const initial = Date.parse('2024-07-10T14:00:00+02:00')
 const fallback = Date.parse('2024-06-03T14:00:00+02:00')
 
-export function ForecastPage({ listForecasts }: Props) {
-  const [rows, setRows] = useState<readonly HourlyForecast[]>()
-  const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let active = true
-    listForecasts().then(
-      data => { if (active) setRows(data) },
-      () => { if (active) setFailed(true) },
-    )
-    return () => { active = false }
-  }, [listForecasts, attempt])
-
-  if (failed || rows?.length === 0) return (
-    <section role="alert" className="panel flex flex-wrap items-center justify-between gap-3">
-      {failed ? 'Could not load forecast data.' : 'No forecasts available.'}
-      <button className="button-primary" onClick={() => {
-        setFailed(false)
-        setRows(undefined)
-        setAttempt(n => n + 1)
-      }}>Retry</button>
-    </section>
-  )
-  return rows ? <Replay rows={rows} /> : <LoadingPanel label="Loading forecasts…" />
+export function ForecastPage() {
+  return <Remote load={loadCatalogue} label="forecast catalogue">{info => <Replay info={info} />}</Remote>
 }
 
-function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
-  const { institutions, days } = useMemo(() => indexForecasts(rows), [rows])
-  const [id, setId] = useState(institutions.has('241') ? '241' : rows[0]!.institutionId)
-  const [target, setTarget] = useState(days.get(date(initial))?.has(initial) ? initial : Date.parse(rows[0]!.hourStart))
+function Replay({ info }: { info: Catalogue }) {
+  const institutions = useMemo(() => info.institutions.map(String).reverse(), [info])
+  const days = useMemo(() => {
+    const result = new Map<string, Set<number>>()
+    for (const hour of info.hours) {
+      const ms = Date.parse(hour)
+      const key = date(ms)
+      if (!result.has(key)) result.set(key, new Set())
+      result.get(key)!.add(ms)
+    }
+    return result
+  }, [info])
+  const defaultId = institutions.includes('241') ? '241' : institutions[0]!
+  const defaultTarget = days.get(date(initial))?.has(initial) ? initial : Date.parse(info.hours[0]!)
+  const [id, setId] = useState(defaultId)
+  const [target, setTarget] = useState(defaultTarget)
+  const load = useMemo(() => forecastsFor(id), [id])
+  const { data, status } = useRemote(load, 'forecasts')
   const [unit, setUnit] = useState<Unit>('GB')
   const details = useRef<HTMLDialogElement>(null)
-  const series = institutions.get(id)!
+  const series = useMemo(() => indexForecasts(data ?? []).institutions.get(id) ?? new Map(), [data, id])
   const current = series.get(target)
   const points = replayWindow(series, target)
   const day = date(target)
@@ -63,8 +51,8 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
   }, [])
 
   function reset() {
-    setId('241')
-    setTarget(initial)
+    setId(defaultId)
+    setTarget(defaultTarget)
     setUnit('GB')
   }
 
@@ -73,7 +61,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
       <section className="panel flex flex-wrap items-end border border-main/10 gap-3 py-2 desktop:py-3" aria-label="Forecast filters">
         <label className="grid w-full gap-1 text-caption text-support sm:w-52">Institution
           <select className="form-control" value={id} onChange={e => setId(e.target.value)}>
-            {[...institutions.keys()].sort((a, b) => Number(b) - Number(a)).map(key =>
+            {institutions.map(key =>
               <option value={key} key={key}>Institution {key}</option>)}
           </select>
         </label>
@@ -104,7 +92,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
           Time zone<br />{timeZone} · CEST
         </div>
       </section>
-      {!current ? (
+      {status ? status : !current ? (
         <section role="status" className="panel">
           <h2 className="text-subtitle">No data</h2>
           <p className="my-3 text-support">No prediction for Institution {id} on {day} at {time(target)} CEST. Select another replay window.</p>
@@ -117,7 +105,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
             <strong className="text-subtitle text-highlight">{model === 'Fusion' ? 'Fusion 50/50' : 'XGBoost Fallback'}</strong>
             <strong className="border-main/20 text-main sm:border-l sm:pl-5">{model === 'Fusion' ? '24/24 hours available' : 'Incomplete 24-hour history'}</strong>
             <span className="lg:ml-auto desktop:mr-10">Target {interval(target)} · 1h ahead</span>
-            {institutions.get(example[0])?.has(example[1]) && (
+            {institutions.includes(example[0]) && days.get(date(example[1]))?.has(example[1]) && (
               <button className="min-h-touch cursor-pointer rounded-control border border-highlight/30 desktop:min-w-60 bg-selected px-4 text-control text-highlight hover:border-highlight"
                 onClick={() => { setId(example[0]); setTarget(example[1]) }}>
                 {model === 'Fusion' ? 'Fallback · Inst. 8, 3 Jun' : 'Fusion · Inst. 241, 10 Jul'}
@@ -144,6 +132,7 @@ function Replay({ rows }: { rows: readonly HourlyForecast[] }) {
             <p className="mt-3">{current.lstmBytes === null ? 'XGBoost Fallback' : 'Fusion 50/50'}</p>
             <p>LSTM ensemble · {current.lstmBytes === null ? 'Unavailable' : value(current.lstmBytes)}</p>
             <p>XGBoost · {value(current.xgbBytes)}</p>
+            <p>GRU ensemble (comparison only) · {current.gruBytes == null ? 'Unavailable' : value(current.gruBytes)}</p>
             <p className="mt-3 text-support">Actual hidden until {time(target + HOUR)} CEST.</p>
             <form method="dialog" className="mt-4 text-right"><button className="button-primary">Close</button></form>
           </dialog>

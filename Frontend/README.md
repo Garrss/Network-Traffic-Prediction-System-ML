@@ -7,11 +7,13 @@ npm install
 npm run dev
 ```
 
-Buka alamat lokal yang ditampilkan Vite. Traffic Forecast menampilkan prediksi historis dari hasil uji operasional CESNET untuk institusi 241, 128, dan 8 pada 3 Juni–14 Juli 2024. Waktu mengikuti Europe/Prague (CEST). Grafik mencakup delapan jam sebelumnya dan satu jam target. Pilih jam berikutnya untuk melihat realisasi target sebelumnya jika tersedia.
+Jalankan FastAPI sesuai [panduan backend](../Backend/README.md) di port 8000. Vite meneruskan /api ke http://127.0.0.1:8000. Untuk deployment, teruskan /api ke FastAPI atau tetapkan `VITE_API_BASE_URL` saat build, misalnya `https://api.example.org/api/v1` tanpa garis miring akhir. Izinkan origin frontend pada konfigurasi CORS backend jika domain berbeda.
+
+Buka alamat lokal yang ditampilkan Vite. Traffic Forecast menampilkan prediksi historis dari hasil uji operasional CESNET untuk 280 institusi pada 3 Juni–14 Juli 2024. Waktu mengikuti Europe/Prague (CEST). Grafik mencakup delapan jam sebelumnya dan satu jam target. Pilih jam berikutnya untuk melihat realisasi target sebelumnya jika tersedia.
 
 ## Data Traffic Forecast
 
-Jalankan `python scripts/export_forecasts.py` dari folder Frontend untuk memperbarui `replay.json` menggunakan pandas dan pyarrow. Sumbernya adalah `../data/processed/fixed_fusion_50_50/test_operational_predictions.parquet`. Aplikasi menyertakan ekspor statis ini dalam build. Observasi target disembunyikan pada tampilan, tetapi data historis tetap tersedia di berkas publik. Tidak ada inferensi langsung.
+Traffic Forecast memuat katalog dan prediksi per institusi dari FastAPI. Nilai aktual tersedia melalui API dan disembunyikan di grafik sampai jam berikutnya. Ekspor `replay.json` dari `python scripts/export_forecasts.py` dipertahankan untuk tes regresi tiga institusi.
 
 Pilih **Fallback** untuk melihat prediksi XGBoost institusi 8 pada 3 Juni. Pada tanggal itu, pilih jam target 02.00 atau 03.00 untuk menguji kondisi tanpa data. Tekan F di luar kontrol filter untuk membuka detail dan Escape untuk menutupnya.
 
@@ -19,7 +21,7 @@ Pilih **Fallback** untuk melihat prediksi XGBoost institusi 8 pada 3 Juni. Pada 
 
 Halaman `#model-evaluation` mengikuti [frame desktop](https://www.figma.com/design/3DAuJm9Hw0WhNKwyBRwxS9/CESNET?node-id=9-191). Perbandingan utama memakai enam prediksi pada 278.610 target bersama. Tabel Operational Test mencakup 2.216 target tambahan dengan fallback XGBoost. Interval 95% dihitung dalam laporan untuk Fusion dikurangi model referensi pada target bersama.
 
-Jalankan `node scripts/export_evaluation.mjs` untuk memperbarui `src/features/evaluation/infrastructure/report.json` dari `reports/tables/fixed_fusion_test` dan `reports/tables/hourly_cycle_benchmark/summary.json` di proyek Machine Learning Cesnet. Ekspor ini terpisah dari tiga institusi pada Traffic Forecast. Angka CPU merupakan hasil benchmark tersimpan.
+Jalankan `node scripts/export_evaluation.mjs` untuk memperbarui `src/features/evaluation/infrastructure/report.json` dari `reports/tables/fixed_fusion_test` dan `reports/tables/hourly_cycle_benchmark/summary.json` di proyek Machine Learning Cesnet. Ekspor ini dipakai dalam tes regresi. Halaman mengambil laporan dari `/api/v1/evaluations/models`. Angka CPU merupakan hasil benchmark tersimpan.
 
 ## Bandwidth Simulation
 
@@ -49,7 +51,7 @@ Gunakan `stroke-prediction` untuk garis prediksi. Tombol utama memakai `bg-actio
 | `src/app` | Merangkai implementasi repository, fungsi aplikasi, dan halaman. Memuat CSS global. |
 | `src/features/forecast/domain` | Mendefinisikan prediksi per institusi dan jam dalam byte. |
 | `src/features/forecast/application` | Menentukan kontrak repository dan mengurutkan prediksi. |
-| `src/features/forecast/infrastructure` | Memuat dan memvalidasi ekspor JSON hasil uji. |
+| `src/features/forecast/infrastructure` | Memuat dan memvalidasi katalog serta hasil uji dari FastAPI. |
 | `src/features/forecast/presentation` | Menampilkan data serta status memuat, kosong, dan gagal di React. |
 | `src/shared` | Menyimpan utilitas atau komponen lintas fitur. |
 | `tests` | Menguji perilaku aplikasi dengan Node.js. |
@@ -68,8 +70,14 @@ Jalankan `npm test` untuk pengujian unit, `npm run typecheck` untuk pemeriksaan 
 
 ## Prediction Playground
 
-Buka `#prediction-playground`. Historical Data memuat institusi 8, 128 dan 241 dari periode uji. Target dipilih dalam UTC. Aplikasi juga menampilkan waktu Europe/Prague. Nilai aktual disembunyikan di antarmuka sampai pengguna memilih Reveal observed traffic.
+Buka `#prediction-playground`. Historical Data memuat institusi 8, 128 dan 241 dari periode uji. Tautan Open in Playground dari Traffic Forecast menambahkan institusi yang dipilih ke daftar ini. Untuk institusi tambahan, aplikasi mengambil riwayat dari API dan memisahkan observasi target dari input 168 jam. Target dipilih dalam UTC. Aplikasi juga menampilkan waktu Europe/Prague. Nilai aktual disembunyikan di antarmuka sampai pengguna memilih Reveal observed traffic.
 
 Upload CSV menerima satu institusi per berkas hingga 5 MB. Ikuti [contoh 168 jam](docs/128_complete.csv). Target adalah satu jam setelah timestamp UTC terakhir. Kolom jumlah memakai bilangan bulat nonnegatif dan rasio berada di rentang 0–1. Gunakan satu baris per jam dan sertakan observasi tepat 168 jam sebelum target. Auto menggunakan Fusion 50/50 saat 24 jam lengkap dan XGBoost saat ada celah. Kalender hari libur terbatas pada periode dataset, sehingga tanggal di luar cakupan dianggap bukan hari libur.
 
-Inferensi berjalan secara lokal dengan 174 pohon XGBoost dan tiga LSTM. Build frontend menyertakan parameter model, statistik pelatihan 283 institusi, dan sampel historis yang bisa dibaca pengguna. Pastikan aset tersebut boleh didistribusikan sebelum memublikasikan situs. Untuk membuat ulang ekspor jalankan `node scripts/export_playground.mjs` dengan Node 24, tar, dan artefak ML lokal di direktori induk Frontend. Jalankan `npm test` untuk mencocokkan hasil dengan replay operasional.
+Mode Historical Data mengirim ID, jam target dan pilihan model ke `POST /api/v1/inference/historical`. Pasang dependensi ML sesuai [panduan Phase 07](../Backend/README.md) dan periksa `GET /api/v1/inference/status`. Mode CSV tetap menghitung di browser dengan 174 pohon XGBoost dan tiga LSTM. File CSV tidak diunggah ke server. Build frontend menyertakan parameter model, statistik pelatihan 283 institusi, dan sampel historis yang bisa dibaca pengguna. Pastikan aset tersebut boleh didistribusikan sebelum memublikasikan situs. Untuk membuat ulang ekspor jalankan `node scripts/export_playground.mjs` dengan Node 24, tar, dan artefak ML lokal di direktori induk Frontend. Jalankan `npm test` untuk mencocokkan hasil dengan replay operasional.
+
+## Phase 08 — Penjelasan prediksi
+
+Di Prediction Playground pilih Historical Data lalu Run Inference. Bagian Why this forecast? memperlihatkan perubahan terhadap jam sebelumnya, bobot model, nilai masukan dan lima kontribusi terbesar. Buka How the numbers add up untuk melihat perhitungan lengkap dan faktor lainnya. Nilai aktual tetap tersembunyi hingga Reveal observed traffic. Gunakan backend Phase 08 yang mendukung opsi explain.
+
+Untuk CSV, seluruh data tetap di browser. What if traffic had been different? mengganti satu nilai trafik setiap kali dengan rerata jam yang tersedia dalam 24 jam terakhir, termasuk pengujian lag mingguan sebagai salah satu input yang diganti. Aplikasi menghitung ulang fitur dan menampilkan lima perubahan terbesar terhadap prediksi asli. Ini merupakan uji sensitivitas lokal. Jangan menjumlahkan perubahan dari skenario terpisah atau menafsirkannya sebagai TreeSHAP maupun Integrated Gradients.
