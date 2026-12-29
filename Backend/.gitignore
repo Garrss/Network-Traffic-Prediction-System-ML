@@ -1,0 +1,10 @@
+.env
+.pytest_cache/
+.coverage
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.parquet
+*.pt
+.local/

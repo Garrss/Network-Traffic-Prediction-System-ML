@@ -1,0 +1,63 @@
+from contextlib import asynccontextmanager
+import logging
+from time import perf_counter
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from app.config import Settings
+from app.system import router
+from app.database import build_engine
+
+logger = logging.getLogger("cesnet.api")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logger.setLevel(settings.log_level)
+    engine = build_engine(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            yield
+        finally:
+            if engine is not None:
+                engine.dispose()
+
+    api = FastAPI(title="CESNET Traffic Prediction API", version="0.3.0", lifespan=lifespan)
+    api.state.engine = engine
+    api.state.settings = settings
+    api.include_router(router, prefix="/api/v1")
+
+    @api.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        return JSONResponse({"error": "Invalid request"}, status_code=422)
+
+    @api.middleware("http")
+    async def log_request(request: Request, call_next):
+        start = perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled API error")
+            response = JSONResponse({"error": "Internal server error"}, status_code=500)
+        logger.info("%s %s %d %.2f ms", request.method, request.url.path,
+                    response.status_code, (perf_counter() - start) * 1000)
+        return response
+
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=[str(origin).rstrip("/") for origin in settings.cors_origins],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+    return api
