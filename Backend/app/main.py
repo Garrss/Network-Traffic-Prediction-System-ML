@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.config import Settings, load_settings
+from app.forecast_api import router as forecast_router
 from app.system import router
 from app.traffic_api import router as traffic_router
 from app.database import build_engine
@@ -30,10 +31,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if engine is not None:
                 engine.dispose()
 
-    api = FastAPI(title="CESNET Traffic Prediction API", version="0.5.0", lifespan=lifespan)
+    api = FastAPI(title="CESNET Traffic Prediction API", version="0.6.0", lifespan=lifespan)
     api.state.engine = engine
     api.state.settings = settings
     api.include_router(router, prefix="/api/v1")
+    api.include_router(forecast_router, prefix="/api/v1")
     api.include_router(traffic_router, prefix="/api/v1")
 
     @api.exception_handler(HTTPException)

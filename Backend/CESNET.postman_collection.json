@@ -1,0 +1,1078 @@
+{
+  "info": {
+    "name": "CESNET - API Phase 06",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "23 pemeriksaan GET untuk data CESNET. Jalankan FastAPI sebelum menekan Send."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Sistem",
+      "item": [
+        {
+          "name": "01 Kesehatan FastAPI",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/system/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "system",
+                "health"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"status\": \"ok\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"status\":\"ok\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Koneksi PostgreSQL",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/system/database",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "system",
+                "database"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"status\": \"ready\",\n  \"checks\": {\n    \"database\": true\n  }\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"status\":\"ready\",\"checks\":{\"database\":true}});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Kesiapan sistem",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/system/readiness",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "system",
+                "readiness"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"status\": \"ready\",\n  \"checks\": {\n    \"history\": true,\n    \"forecasts\": true,\n    \"configuration\": true,\n    \"xgboost\": true,\n    \"lstm_42\": true,\n    \"lstm_43\": true,\n    \"lstm_44\": true,\n    \"database\": true\n  }\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"status\":\"ready\",\"checks\":{\"history\":true,\"forecasts\":true,\"configuration\":true,\"xgboost\":true,\"lstm_42\":true,\"lstm_43\":true,\"lstm_44\":true,\"database\":true}});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Institusi",
+      "item": [
+        {
+          "name": "04 Daftar institusi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/institutions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "institutions"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Ringkasan respons, angka menunjukkan panjang array terkait\n\n```json\n{\n  \"count\": 283,\n  \"first\": {\n    \"id\": 0,\n    \"display_name\": null\n  }\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = {count: body.length, first: body[0]};",
+                  "  pm.expect(actual).to.eql({\"count\":283,\"first\":{\"id\":0,\"display_name\":null}});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Detail institusi 241",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/institutions/241",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "institutions",
+                "241"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id\": 241,\n  \"display_name\": null\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id\":241,\"display_name\":null});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Cakupan institusi 241",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/institutions/241/coverage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "institutions",
+                "241",
+                "coverage"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"first\": \"2023-10-09T00:00:00Z\",\n  \"last\": \"2024-07-14T21:00:00Z\",\n  \"observations\": 6717,\n  \"missing_inside_span\": 1,\n  \"targets\": {\n    \"train\": 4699,\n    \"validation\": 1008,\n    \"test\": 1008\n  }\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"first\":\"2023-10-09T00:00:00Z\",\"last\":\"2024-07-14T21:00:00Z\",\"observations\":6717,\"missing_inside_span\":1,\"targets\":{\"train\":4699,\"validation\":1008,\"test\":1008}});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Riwayat trafik",
+      "item": [
+        {
+          "name": "07 Riwayat per jam",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/history?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"rows\": [\n    {\n      \"time\": \"2024-07-10T12:00:00Z\",\n      \"n_bytes\": 119643276,\n      \"n_flows\": 1587,\n      \"n_packets\": 391271,\n      \"tcp_udp_ratio_bytes\": 0.76,\n      \"tcp_udp_ratio_packets\": 0.72,\n      \"dir_ratio_bytes\": 0.53,\n      \"dir_ratio_packets\": 0.53\n    }\n  ]\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"rows\":[{\"time\":\"2024-07-10T12:00:00Z\",\"n_bytes\":119643276,\"n_flows\":1587,\"n_packets\":391271,\"tcp_udp_ratio_bytes\":0.76,\"tcp_udp_ratio_packets\":0.72,\"dir_ratio_bytes\":0.53,\"dir_ratio_packets\":0.53}]});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Ringkasan",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/summary?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"total_bytes\": 119643276,\n  \"total_packets\": 391271,\n  \"total_flows\": 1587,\n  \"total_gb\": 0.119643276,\n  \"mean_hourly_bytes\": 119643276,\n  \"mean_mbps\": 0.2658739466666667\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"total_bytes\":119643276,\"total_packets\":391271,\"total_flows\":1587,\"total_gb\":0.119643276,\"mean_hourly_bytes\":119643276,\"mean_mbps\":0.2658739466666667});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Puncak trafik",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/peak?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "peak"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"peak\": {\n    \"time\": \"2024-07-10T12:00:00Z\",\n    \"n_bytes\": 119643276,\n    \"n_flows\": 1587,\n    \"n_packets\": 391271,\n    \"tcp_udp_ratio_bytes\": 0.76,\n    \"tcp_udp_ratio_packets\": 0.72,\n    \"dir_ratio_bytes\": 0.53,\n    \"dir_ratio_packets\": 0.53\n  },\n  \"peak_gb\": 0.119643276,\n  \"peak_mbps\": 0.2658739466666667\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"peak\":{\"time\":\"2024-07-10T12:00:00Z\",\"n_bytes\":119643276,\"n_flows\":1587,\"n_packets\":391271,\"tcp_udp_ratio_bytes\":0.76,\"tcp_udp_ratio_packets\":0.72,\"dir_ratio_bytes\":0.53,\"dir_ratio_packets\":0.53},\"peak_gb\":0.119643276,\"peak_mbps\":0.2658739466666667});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Pola per jam",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/patterns?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "patterns"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"timezone\": \"Europe/Prague\",\n  \"group_by\": \"hour\",\n  \"buckets\": [\n    {\n      \"key\": 14,\n      \"observations\": 1,\n      \"mean_hourly_bytes\": 119643276\n    }\n  ]\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"timezone\":\"Europe/Prague\",\"group_by\":\"hour\",\"buckets\":[{\"key\":14,\"observations\":1,\"mean_hourly_bytes\":119643276}]});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Rasio protokol",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/protocols?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "protocols"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"rows\": [\n    {\n      \"time\": \"2024-07-10T12:00:00Z\",\n      \"tcp_udp_ratio_bytes\": 0.76,\n      \"tcp_udp_ratio_packets\": 0.72\n    }\n  ]\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"rows\":[{\"time\":\"2024-07-10T12:00:00Z\",\"tcp_udp_ratio_bytes\":0.76,\"tcp_udp_ratio_packets\":0.72}]});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Format Playground",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/history?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z&format=playground",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                },
+                {
+                  "key": "format",
+                  "value": "playground"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id\": \"241\",\n  \"target\": 1720616400000,\n  \"rows\": [\n    [\n      1720612800000,\n      119643276,\n      1587,\n      391271,\n      0.76,\n      0.72,\n      0.53,\n      0.53\n    ]\n  ]\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id\":\"241\",\"target\":1720616400000,\"rows\":[[1720612800000,119643276,1587,391271,0.76,0.72,0.53,0.53]]});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Pola per hari",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/patterns?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z&group_by=weekday",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "patterns"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                },
+                {
+                  "key": "group_by",
+                  "value": "weekday"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n{\n  \"id_institution\": 241,\n  \"start\": \"2024-07-10T12:00:00Z\",\n  \"end\": \"2024-07-10T13:00:00Z\",\n  \"observations\": 1,\n  \"requested_hours\": 1,\n  \"timezone\": \"Europe/Prague\",\n  \"group_by\": \"weekday\",\n  \"buckets\": [\n    {\n      \"key\": 2,\n      \"observations\": 1,\n      \"mean_hourly_bytes\": 119643276\n    }\n  ]\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"id_institution\":241,\"start\":\"2024-07-10T12:00:00Z\",\"end\":\"2024-07-10T13:00:00Z\",\"observations\":1,\"requested_hours\":1,\"timezone\":\"Europe/Prague\",\"group_by\":\"weekday\",\"buckets\":[{\"key\":2,\"observations\":1,\"mean_hourly_bytes\":119643276}]});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Prediksi dan evaluasi",
+      "item": [
+        {
+          "name": "14 Katalog prediksi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts/institutions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts",
+                "institutions"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Ringkasan respons, angka menunjukkan panjang array terkait\n\n```json\n{\n  \"institutions\": 280,\n  \"hours\": 1008,\n  \"targets\": 280826,\n  \"fallbacks\": 2216\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = {institutions: body.institutions.length, hours: body.hours.length, targets: body.targets, fallbacks: body.fallbacks};",
+                  "  pm.expect(actual).to.eql({\"institutions\":280,\"hours\":1008,\"targets\":280826,\"fallbacks\":2216});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15 Fusion 50/50",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n[\n  {\n    \"institutionId\": \"241\",\n    \"hourStart\": \"2024-07-10T12:00:00Z\",\n    \"observedBytes\": 119643276,\n    \"previousBytes\": 12611235,\n    \"xgbBytes\": 31642999.939427376,\n    \"lstmBytes\": 12594754.315719604,\n    \"gruBytes\": 19200249.08314705,\n    \"fusionBytes\": 22118877.12757349,\n    \"predictedBytes\": 22118877.12757349,\n    \"fallback\": false\n  }\n]\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql([{\"institutionId\":\"241\",\"hourStart\":\"2024-07-10T12:00:00Z\",\"observedBytes\":119643276,\"previousBytes\":12611235,\"xgbBytes\":31642999.939427376,\"lstmBytes\":12594754.315719604,\"gruBytes\":19200249.08314705,\"fusionBytes\":22118877.12757349,\"predictedBytes\":22118877.12757349,\"fallback\":false}]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 Fallback XGBoost",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts?id_institution=8&start=2024-06-03T12:00:00Z&end=2024-06-03T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "8"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-06-03T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-06-03T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n[\n  {\n    \"institutionId\": \"8\",\n    \"hourStart\": \"2024-06-03T12:00:00Z\",\n    \"observedBytes\": 7810,\n    \"previousBytes\": 4342060,\n    \"xgbBytes\": 25562278.390226364,\n    \"lstmBytes\": null,\n    \"gruBytes\": null,\n    \"fusionBytes\": null,\n    \"predictedBytes\": 25562278.390226364,\n    \"fallback\": true\n  }\n]\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql([{\"institutionId\":\"8\",\"hourStart\":\"2024-06-03T12:00:00Z\",\"observedBytes\":7810,\"previousBytes\":4342060,\"xgbBytes\":25562278.390226364,\"lstmBytes\":null,\"gruBytes\":null,\"fusionBytes\":null,\"predictedBytes\":25562278.390226364,\"fallback\":true}]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17 Evaluasi model",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/evaluations/models",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evaluations",
+                "models"
+              ],
+              "query": []
+            },
+            "description": "HTTP 200 · Ringkasan respons, angka menunjukkan panjang array terkait\n\n```json\n{\n  \"shared\": {\n    \"targets\": 278610,\n    \"busy\": 10587,\n    \"institutions\": 279,\n    \"scores\": 6\n  },\n  \"operational\": {\n    \"targets\": 280826,\n    \"busy\": 10679,\n    \"institutions\": 280,\n    \"scores\": 3\n  },\n  \"days\": 42,\n  \"fallbacks\": 2216\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = {shared: {...body.shared, scores: body.shared.scores.length}, operational: {...body.operational, scores: body.operational.scores.length}, days: body.days, fallbacks: body.fallbacks};",
+                  "  pm.expect(actual).to.eql({\"shared\":{\"targets\":278610,\"busy\":10587,\"institutions\":279,\"scores\":6},\"operational\":{\"targets\":280826,\"busy\":10679,\"institutions\":280,\"scores\":3},\"days\":42,\"fallbacks\":2216});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Validasi dan data kosong",
+      "item": [
+        {
+          "name": "18 Institusi tidak dikenal",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/institutions/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "institutions",
+                "999999"
+              ],
+              "query": []
+            },
+            "description": "HTTP 404 · Contoh respons\n\n```json\n{\n  \"error\": \"Unknown institution\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"error\":\"Unknown institution\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19 Institusi prediksi tidak dikenal",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts?id_institution=999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "999999"
+                }
+              ]
+            },
+            "description": "HTTP 404 · Contoh respons\n\n```json\n{\n  \"error\": \"Unknown forecast institution\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"error\":\"Unknown forecast institution\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20 ID wajib diisi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": []
+            },
+            "description": "HTTP 422 · Contoh respons\n\n```json\n{\n  \"error\": \"Invalid request\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"error\":\"Invalid request\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21 Jam tidak bulat",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/traffic/history?id_institution=241&start=2024-07-10T12:30:00Z&end=2024-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "traffic",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:30:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 422 · Contoh respons\n\n```json\n{\n  \"error\": \"Use whole hours with a UTC offset\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"error\":\"Use whole hours with a UTC offset\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "22 Awal sama dengan akhir",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts?id_institution=241&start=2024-07-10T12:00:00Z&end=2024-07-10T12:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2024-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2024-07-10T12:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 422 · Contoh respons\n\n```json\n{\n  \"error\": \"Expected increasing hourly boundaries\"\n}\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql({\"error\":\"Expected increasing hourly boundaries\"});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "23 Di luar periode uji",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/forecasts?id_institution=241&start=2025-07-10T12:00:00Z&end=2025-07-10T13:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "id_institution",
+                  "value": "241"
+                },
+                {
+                  "key": "start",
+                  "value": "2025-07-10T12:00:00Z"
+                },
+                {
+                  "key": "end",
+                  "value": "2025-07-10T13:00:00Z"
+                }
+              ]
+            },
+            "description": "HTTP 200 · Contoh respons\n\n```json\n[]\n```"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Respons sesuai data CESNET\", function () {",
+                  "  const body = pm.response.json();",
+                  "  const actual = body;",
+                  "  pm.expect(actual).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

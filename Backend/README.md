@@ -197,3 +197,26 @@ Invoke-RestMethod "$api/traffic/history?$range&format=playground"
 Format bawaan records mengembalikan id_institution, start, end, requested_hours, observations dan rows. Format playground mengembalikan id berupa string, target berupa end dalam milidetik Unix dan rows dalam urutan [timestamp_ms, n_bytes, n_flows, n_packets, tcp_udp_ratio_bytes, tcp_udp_ratio_packets, dir_ratio_bytes, dir_ratio_packets]. Pilih start = end dikurangi 168 jam untuk input Playground. API tidak menjalankan inferensi.
 
 Jam hilang tidak diisi nol. Pembagi rerata hanya jumlah observasi yang tersedia, termasuk observasi bernilai nol. Rentang kosong pada ID valid menghasilkan HTTP 200 dengan daftar kosong, total nol, dan rerata atau puncak null. Selisih requested_hours dan observations bisa mencakup waktu di luar rentang data. Gunakan missing_inside_span pada coverage untuk celah internal. HTTP 404 berarti institusi tidak ditemukan pada sumber terkait, 422 berarti parameter tidak valid dan 503 berarti sumber data tidak tersedia.
+
+## Phase 06 — Precomputed Forecast Integration
+
+Jalankan FastAPI seperti pada bagian awal panduan. Gunakan root artefak penelitian yang sama untuk profil lokal dan Neon. Endpoint berikut hanya membaca berkas dan tidak mengubah PostgreSQL.
+
+| GET di bawah /api/v1 | Hasil |
+| --- | --- |
+| /forecasts/institutions | 280 ID dan 1.008 jam target UTC dalam periode uji. Ketersediaan tiap institusi dapat berbeda. |
+| /forecasts?id_institution=241 | Deret per jam dalam byte, termasuk aktual, jam sebelumnya, XGBoost, LSTM, GRU, Fusion dan prediksi operasional. |
+| /evaluations/models | Skor shared dan operational, interval 95% berpasangan dan benchmark CPU tersimpan. |
+
+Parameter start dan end opsional untuk /forecasts. Gunakan batas jam dengan zona waktu. Batas awal termasuk dan batas akhir tidak termasuk. ID tidak dikenal menghasilkan 404, rentang atau parameter tidak valid 422, dan sumber yang tidak tersedia atau gagal divalidasi 503. Jam tanpa prediksi tidak diisi nol.
+
+~~~powershell
+$api = 'http://127.0.0.1:8000/api/v1'
+Invoke-RestMethod "$api/forecasts?id_institution=241&start=2024-07-10T12:00Z&end=2024-07-10T13:00Z"
+Invoke-RestMethod "$api/forecasts?id_institution=8&start=2024-06-03T12:00Z&end=2024-06-03T13:00Z"
+Invoke-RestMethod "$api/evaluations/models"
+~~~
+
+Sumber utama adalah data/processed/fixed_fusion_50_50/test_operational_predictions.parquet. Saat pertama dibaca atau waktu modifikasi berkas atau manifest berubah, backend memeriksa SHA-256 terhadap manifest, skema, jumlah target dan rumus prediksi. Fusion memakai rerata LSTM dan XGBoost pada 278.610 target bersama. GRU berfungsi sebagai pembanding. Pada 2.216 target lainnya, lstmBytes, gruBytes dan fusionBytes bernilai null, fallback bernilai true dan predictedBytes sama dengan xgbBytes.
+
+Skor berasal dari reports/tables/fixed_fusion_test dan benchmark dari reports/tables/hourly_cycle_benchmark/summary.json. API menyajikan replay hasil penelitian. Nilai observedBytes tersedia di respons untuk evaluasi historis dan tidak boleh digunakan sebagai fitur target. Tautan ke Playground memerlukan cache riwayat Phase 05 untuk institusi di luar tiga contoh bawaan.
