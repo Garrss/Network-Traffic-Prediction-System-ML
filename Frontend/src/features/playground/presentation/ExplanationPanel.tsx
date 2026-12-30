@@ -24,20 +24,13 @@ function inputValue(f: Factor, value: (bytes: number) => string) {
   return f.value.toLocaleString('en-GB', { maximumFractionDigits: 4 })
 }
 
-type Props = { result: Pick<Prediction, 'model' | 'bytes' | 'explanation' | 'sensitivity'>; value: (bytes: number) => string }
+type Props = { unit?: string; effectValue?: (bytes: number) => string; result: Pick<Prediction, 'model' | 'bytes' | 'explanation' | 'sensitivity'>; value: (bytes: number) => string }
 
-export function ExplanationPanel({ result, value }: Props) {
+export function ExplanationPanel({ result, value, unit, effectValue }: Props) {
   const e = result.explanation
-  const local = result.sensitivity
+  if (effectValue && unit) return <Effects result={result} unit={unit} value={value} effectValue={effectValue} />
+  if (!e?.factors.length) return null
   const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + value(Math.abs(n))
-  if (local) return <details className="mt-3 border-t border-highlight/30 pt-3">
-    <summary className="cursor-pointer font-bold">What if traffic had been different?</summary>
-    <p className="my-2 text-caption text-support">Each row replaces that hour alone with the average of available hours in the last day ({value(local.mean)}). Changes are relative to your forecast and do not add up.</p>
-    {local.effects.slice(0, 5).map(r => <p key={r.lag} className="flex flex-wrap justify-between gap-1 py-1">
-      {r.lag}h earlier <strong>{signed(r.change)}</strong>
-    </p>)}
-  </details>
-  if (!e) return null
   const top = e.factors[0]!
   const max = Math.abs(top.contributionBytes) || 1
   const rows = e.factors.map(f => <li key={f.source + f.key} className="py-1.5">
@@ -83,5 +76,68 @@ export function ExplanationPanel({ result, value }: Props) {
         <ul>{rows.slice(5)}</ul>
       </details>
     </details>
+  </section>
+}
+
+type Effect = { label: string; detail: string; amount: number }
+
+function Effects({ result, unit, value, effectValue }: Required<Props>) {
+  const e = result.explanation
+  const local = result.sensitivity
+  const rows: Effect[] = local ? local.effects.map(row => ({
+    label: row.lag + 'h earlier', detail: 'Replaced with ' + value(local.mean), amount: row.change,
+  })) : (e?.factors ?? []).map(f => ({
+    label: describe(f), detail: f.source + ' · ' + inputValue(f, value), amount: f.contributionBytes,
+  })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+  const top = rows[0]
+  if (!top) return <p role="alert" className="panel">No valid explanation is available for this forecast.</p>
+  const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + effectValue(Math.abs(n))
+  const max = Math.abs(top.amount) || 1
+  const bars = rows.map(({ label, detail, amount }, i) => <li key={i}
+    className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 @min-[37rem]:grid-cols-[minmax(10rem,1fr)_2.4fr_minmax(5.5rem,auto)]">
+    <div className="min-w-0 wrap-anywhere">
+      <strong>{label}</strong>
+      <p className="text-caption text-support">{detail}</p>
+    </div>
+    <div aria-hidden="true" className="relative col-span-2 row-start-2 h-1.5 rounded-full bg-main/10 @min-[37rem]:col-span-1 @min-[37rem]:row-auto">
+      <span className="absolute -top-1 left-1/2 h-3.5 w-px bg-main/50" />
+      <span className={'absolute h-full rounded-full ' + (amount < 0 ? 'right-1/2 bg-main/75' : 'left-1/2 bg-prediction')}
+        style={{ width: Math.abs(amount) / max * 50 + '%' }} />
+    </div>
+    <strong className={'text-right tabular-nums ' + (amount > 0 ? 'text-highlight' : '')}>{signed(amount)}</strong>
+  </li>)
+  const terms = e && [
+    ['Previous hour', value(result.bytes - e.changeBytes)],
+    ['Reference correction', signed(e.referenceCorrectionBytes) + ' ' + unit],
+    ['All feature effects', signed(e.factors.reduce((sum, f) => sum + f.contributionBytes, 0)) + ' ' + unit],
+    ['Nonnegative floor', signed(e.floorAdjustmentBytes) + ' ' + unit],
+    ['Numerical remainder', e.numericalErrorBytes.toFixed(2) + ' bytes'],
+    ['Forecast', value(result.bytes)],
+  ]
+  return <section className="panel @container min-w-0 border border-main/10 wrap-anywhere">
+    <h3 className="text-[1.375rem] font-bold leading-tight">{local ? 'What if traffic had been different?' : 'Why this forecast?'}</h3>
+    <p className="mt-3 text-support">{local
+      ? 'CSV sensitivity · Each test replaces one observation with the daily mean. The changes are separate and cannot be added together.'
+      : top.amount === 0 ? 'All weighted feature effects are zero.'
+      : top.label + ' had the largest weighted effect. It ' + (top.amount < 0 ? 'lowered' : 'raised') + ' the estimate by ' + effectValue(Math.abs(top.amount)) + ' ' + unit + ' before the zero floor.'}</p>
+    <div className="mt-4 flex flex-wrap justify-between gap-1 text-caption text-support">
+      <span>← Lower　/　Higher →</span><span>{local ? 'Change' : 'Effect'} · {unit}</span>
+    </div>
+    <ul className="my-2">{bars.slice(0,5)}</ul>
+    {terms && <details className="group">
+      <summary className="form-control flex cursor-pointer items-center justify-center text-control group-open:border-highlight">How the numbers add up</summary>
+      <dl className="my-3 divide-y divide-main/10">{terms.map(([label, number]) => <div className="flex flex-wrap justify-between gap-2 py-2" key={label}>
+        <dt className="text-support">{label}</dt><dd className="font-bold tabular-nums">{number}</dd>
+      </div>)}</dl>
+      <p className="text-caption text-support">Totals use unrounded values. The floor keeps the forecast at or above zero.</p>
+      {bars.length > 5 && <details className="mt-2">
+      <summary className="min-h-touch cursor-pointer py-3 text-control text-highlight">All effects · {bars.length - 5} more</summary>
+        <ul>{bars.slice(5)}</ul>
+      </details>}
+    </details>}
+    {local && bars.length > 5 && <details>
+      <summary className="form-control flex cursor-pointer items-center justify-center text-control">All effects · {bars.length - 5} more</summary>
+      <ul>{bars.slice(5)}</ul>
+    </details>}
   </section>
 }

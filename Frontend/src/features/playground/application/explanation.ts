@@ -18,9 +18,15 @@ export interface Explanation {
   factors: Factor[]
 }
 
-export function explainsPrediction(e: Explanation, previous: number, forecast: number) {
+export function explainsPrediction(e: Explanation, previous: number, forecast: number, model?: string) {
   if (!e || !Array.isArray(e.factors) || ![0, 0.5, 1].includes(e.xgbWeight)
     || e.lstmWeight !== 1 - e.xgbWeight) return false
+  const expected = model === 'Fusion 50/50' ? .5 : model === 'LSTM ensemble' ? 0 : 1
+  if (model && e.xgbWeight !== expected) return false
+  if (![previous, forecast, e.changeBytes, e.referenceCorrectionBytes, e.floorAdjustmentBytes, e.numericalErrorBytes].every(Number.isFinite)
+    || (e.lstmReferenceBytes !== null && !Number.isFinite(e.lstmReferenceBytes))
+    || e.factors.some(f => !f || typeof f.key !== 'string' || !Number.isFinite(f.contributionBytes)
+      || (f.value !== null && !Number.isFinite(f.value)))) return false
   const tree = e.factors.filter(f => f.source === 'XGBoost').length
   const recurrent = e.factors.filter(f => f.source === 'LSTM').length
   if (tree !== (e.xgbWeight ? 25 : 0) || recurrent !== (e.lstmWeight ? 24 : 0)

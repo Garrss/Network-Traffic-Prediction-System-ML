@@ -16,12 +16,13 @@ export async function inferHistorical(input: Input, model: Model, signal: AbortS
   if (result.institutionId !== input.id || Date.parse(result.hourStart) !== input.target
     || !['Fusion 50/50', 'XGBoost Fallback', 'LSTM ensemble', 'XGBoost'].includes(result.model)
     || (model !== 'Auto' && model !== result.model)
+    || (result.lstmBytes === null && ['LSTM ensemble', 'Fusion 50/50'].includes(result.model))
     || !Number.isFinite(result.predictedBytes) || !Number.isFinite(result.xgbBytes)
     || (result.lstmBytes !== null && !Number.isFinite(result.lstmBytes))) {
     throw Error('Invalid inference response.')
   }
-  if (!explainsPrediction(result.explanation, result.previousBytes, result.predictedBytes)) {
-    throw Error('Invalid prediction explanation. Check the backend version.')
+  if (!explainsPrediction(result.explanation, result.previousBytes, result.predictedBytes, result.model)) {
+    throw Error('Invalid prediction explanation. The effects could not be verified against the forecast.')
   }
   return { explanation: result.explanation, model: result.model, bytes: result.predictedBytes, xgb: result.xgbBytes, lstm: result.lstmBytes }
 }

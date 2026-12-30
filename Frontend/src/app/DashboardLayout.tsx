@@ -107,8 +107,8 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
             <span>Traffic Lab &nbsp;/&nbsp; {page.title}</span>
             {page.id === 'bandwidth-simulation' && <span className="font-bold text-highlight">Historical simulation</span>}
             {page.id === 'model-evaluation' && <span className="font-bold text-highlight">Held-out test</span>}
-            {page.id === 'traffic-forecast' && (
-              <span className="rounded-control bg-selected px-3 py-1 text-highlight">Historical replay</span>
+            {(page.id === 'traffic-forecast' || page.id === 'prediction-playground') && (
+              <span className="rounded-control bg-selected px-3 py-1 text-highlight">{page.id === 'prediction-playground' ? '1-hour forecast' : 'Historical replay'}</span>
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,7 +116,7 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
             {page.id === 'bandwidth-simulation' && <p className="w-full text-caption text-highlight md:hidden">Historical simulation · 3 Jun – 14 Jul 2024</p>}
             {headerAction}
           </div>
-          <p className="mt-1 text-support max-md:sr-only desktop:mt-2">{page.description}</p>
+          <p className={page.id === 'prediction-playground' ? 'sr-only' : 'mt-1 text-support max-md:sr-only desktop:mt-2'}>{page.description}</p>
         </header>
         {children}
         {page.id === 'prediction-playground' && (

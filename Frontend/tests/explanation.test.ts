@@ -19,6 +19,9 @@ test('the displayed explanation must reconcile with the selected model and forec
   const e = { factors, referenceCorrectionBytes:-100, numericalErrorBytes:0, floorAdjustmentBytes:20,
     changeBytes:-30, xgbWeight:1, lstmWeight:0, lstmReferenceBytes:null }
   assert.ok(explainsPrediction(e, 30, 0))
+  assert.ok(!explainsPrediction(e, 30, 0, 'Fusion 50/50'))
+  assert.ok(!explainsPrediction({ ...e, numericalErrorBytes: NaN }, 30, 0))
+  assert.ok(!explainsPrediction({ ...e, factors: factors.map(f => ({ ...f, value: Infinity })) }, 30, 0))
   assert.ok(!explainsPrediction(e, 30, 100))
   assert.ok(!explainsPrediction({...e, xgbWeight:.5, lstmWeight:.5}, 30, 0))
   assert.ok(!explainsPrediction({...e, floorAdjustmentBytes:0}, 30, 0))
