@@ -19,7 +19,15 @@ test('rejects invalid columns, mixed institutions, duplicates, invalid timestamp
     csv.replace('T12:00','T12:30'),csv.replace('1046114867',''),csv.replace('1046114867','-3'),csv.replace('0.69,','1.01,')])
     assert.throws(()=>parseCSV(bad))
 })
-test('missing weekly lag and absent profile block inference',()=>{
+test('CESNET history keeps missing weekly lag as NaN without forcing fallback',()=>{
+  const gap = historical('8',Date.parse('2024-06-04T22:00Z'))
+  assert.equal(validate(gap,'historical').error,'')
+  assert.equal(validate(gap,'historical').count,24)
+  assert.ok(Number.isNaN(features(gap,'historical')[2]))
+  assert.match(validate(gap).error,/weekly lag/)
+  assert.match(validate({...gap,rows:gap.rows.slice(0,-1)},'historical').error,/previous hour/)
+})
+test('missing weekly lag and absent profile block CSV inference',()=>{
   assert.throws(()=>features({...input,rows:input.rows.slice(1)}))
   assert.throws(()=>features({...input,id:'999999'}))
 })

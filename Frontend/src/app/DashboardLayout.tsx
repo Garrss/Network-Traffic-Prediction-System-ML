@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { Icon } from '@/app/Icon'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { pages, type DashboardPage } from './navigation'
@@ -5,10 +6,10 @@ import { pages, type DashboardPage } from './navigation'
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
-      <span aria-hidden="true" className="grid size-9 place-items-center rounded-[10px] bg-action text-metric text-page">C</span>
+      <span aria-hidden="true" className="grid size-9 place-items-center rounded-nav bg-action text-metric text-page">C</span>
       <div>
         <div className="text-base leading-5 font-bold">CESNET</div>
-        <div className="text-[10px] leading-4 tracking-[0.12em] text-support">TRAFFIC LAB</div>
+        <div className="text-brand tracking-brand text-support">TRAFFIC LAB</div>
       </div>
     </div>
   )
@@ -20,7 +21,7 @@ function Navigation({ page, compact = false }: { page: DashboardPage; compact?: 
       {pages.map(item => (
         <a key={item.id} href={'#' + item.id}
           aria-current={page.id === item.id ? 'page' : undefined}
-          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'min-h-11 px-3 sidebar:gap-1.5 sidebar:px-1 sidebar:text-[13px] desktop:gap-2 desktop:px-2 desktop:text-sm'}`}>
+          className={`nav-item gap-2 ${compact ? 'justify-center px-1 text-center' : 'min-h-11 px-3 sidebar:gap-1.5 sidebar:px-1 sidebar:text-caption desktop:gap-2 desktop:px-2 desktop:text-sm'}`}>
           <Icon name={item.id} />
           {item.title}
         </a>
@@ -48,8 +49,8 @@ function MobileMenu({ page }: { page: DashboardPage }) {
         aria-label="Menu" className="grid size-11 cursor-pointer place-items-center rounded-control bg-panel hover:bg-input" onClick={() => menu.current?.showModal()}>
         <Icon name="menu" />
       </button>
-      <dialog id="mobile-menu" ref={menu} aria-label="Dashboard menu"
-        className="m-auto w-[min(22rem,calc(100%-2rem))] rounded-panel bg-sidebar p-4 text-main backdrop:bg-black/70"
+      <Dialog id="mobile-menu" ref={menu} aria-label="Dashboard menu"
+        className="m-auto w-[min(22rem,calc(100%-2rem))] rounded-panel bg-sidebar p-4"
         onClick={event => {
           const target = event.target
           if (target instanceof Element && target.closest('a')) menu.current?.close()
@@ -59,7 +60,7 @@ function MobileMenu({ page }: { page: DashboardPage }) {
           <button type="button" onClick={() => menu.current?.close()} aria-label="Close" className="grid size-11 cursor-pointer place-items-center rounded-control bg-panel"><Icon name="close" /></button>
         </div>
         <Navigation page={page} />
-      </dialog>
+      </Dialog>
     </div>
   )
 }
@@ -83,7 +84,11 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
   }, [page])
 
   return (
-    <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[clamp(13rem,16vw,14.125rem)_minmax(0,1fr)]">
+    <div className="dashboard mx-auto flex min-h-dvh max-w-[110rem] flex-col sidebar:grid sidebar:grid-cols-[var(--spacing-sidebar)_minmax(0,1fr)]">
+      <a href="#main-content" className="skip-link" onClick={event => {
+        event.preventDefault()
+        document.getElementById('main-content')?.focus()
+      }}>Skip to content</a>
       <aside className="bg-sidebar px-4 py-3 md:flex md:items-center md:gap-4 sidebar:sticky sidebar:top-0 sidebar:h-dvh sidebar:flex-col sidebar:items-stretch sidebar:gap-0 sidebar:overflow-y-auto sidebar:px-2.5 sidebar:py-[clamp(1rem,2.3dvh,1.5rem)] desktop:px-3.5">
         <div className="flex items-center justify-between sidebar:mx-2 sidebar:mb-[clamp(1.25rem,3dvh,2rem)] desktop:mb-8">
           <Brand />
@@ -96,7 +101,7 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
           <p className="mt-1 text-support">Hourly institution aggregates</p>
         </div>
       </aside>
-      <main className="dashboard-content flex min-w-0 flex-1 flex-col">
+      <main id="main-content" tabIndex={-1} className="dashboard-content flex min-w-0 flex-1 flex-col">
         <header>
           <div className="mb-[var(--header-gap)] flex flex-wrap max-md:hidden items-center justify-between gap-2 text-caption text-support">
             <span>Traffic Lab &nbsp;/&nbsp; {page.title}</span>
@@ -107,7 +112,7 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 ref={title} tabIndex={-1} className="text-display outline-none">{page.title}</h1>
+            <h1 ref={title} tabIndex={-1} className="text-display tracking-tight">{page.title}</h1>
             {page.id === 'bandwidth-simulation' && <p className="w-full text-caption text-highlight md:hidden">Historical simulation · 3 Jun – 14 Jul 2024</p>}
             {headerAction}
           </div>

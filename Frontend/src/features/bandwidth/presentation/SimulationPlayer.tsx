@@ -1,7 +1,7 @@
 import { timeline } from '../application/timeline'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getJson, Remote } from '@/app/Remote'
-import { name, rate } from './format'
+import { name, rate, windowCongestion } from './format'
 
 export interface SessionSummary {
   id: number
@@ -148,6 +148,7 @@ export function SimulationPlayer({ initial }: {initial: Session}) {
       <strong className="text-highlight" role="status">{session.elapsedHours}/{session.hours}h · {status}</strong>
     </div>
     <p className="text-caption text-support">{stamp(session.start)} UTC · {session.population} · {session.source} · {metrics.targets} evaluated</p>
+    {metrics.congestion !== null && <p className="text-caption text-highlight">{windowCongestion(metrics.congestion, session.limit)}</p>}
     <progress aria-label="Elapsed simulation hours" className="w-full accent-current text-highlight" max={session.hours} value={session.elapsedHours} />
     <div className="flex flex-wrap gap-2">
       {!ended && !error && <>

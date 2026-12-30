@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { AllocationDialog } from './AllocationDialog'
 import { PageNotice } from '@/app/PageState'
 import { Icon } from '@/app/Icon'
@@ -67,9 +68,13 @@ function Metrics({ scenario, fusion, winner, differencePP }: ReturnType<typeof s
         <strong className="text-highlight">{fusion === winner ? 'Fusion won calibration' : 'Comparison only / XGBoost won calibration'}</strong>
         <span className="text-caption text-support sm:ml-auto">{scenario.population === 'shared' ? 'Shared' : 'Operational'} Test · {scenario.limit * 100}% limit</span>
       </div>
+      <p className="mb-2 text-caption text-support">
+        Calibration uses validation data. On the {scenario.population} test, Fusion reached {rate(fusion.rate)}
+        {' '}against a {scenario.limit * 100}% target ({Math.abs(differencePP).toFixed(3)} percentage points {differencePP > 0 ? 'above' : differencePP < 0 ? 'below' : 'from target'}).
+      </p>
       <dl className="grid gap-2 min-[360px]:grid-cols-2 md:grid-cols-4">
         {values.map(([title, value, note], index) => (
-          <div className={`rounded-card border px-3 py-2 ${index === 0 ? 'border-highlight/30 bg-selected text-highlight' : 'border-main/10 bg-panel text-support'}`} key={title}>
+          <div data-primary={index === 0} className={index === 0 ? "metric-card text-highlight" : "metric-card text-support"} key={title}>
             <dt className="text-control">{title}</dt>
             <dd className={`text-subtitle tabular-nums xl:text-metric ${index ? 'text-main' : ''}`}>{value}</dd>
             <dd className="text-caption">{note}</dd>
@@ -80,7 +85,6 @@ function Metrics({ scenario, fusion, winner, differencePP }: ReturnType<typeof s
   )
 }
 
-const infoClass = 'inline-flex items-center justify-center gap-2 min-h-touch cursor-pointer rounded-control border border-highlight/30 bg-selected px-4 text-control text-highlight hover:border-highlight'
 type DialogContent = 'scope' | 'definitions' | 'values' | Policy
 
 interface Props {
@@ -119,7 +123,7 @@ function Simulation({ report, population, mode, onChange }: Props) {
     return () => window.removeEventListener('keydown', shortcut)
   }, [matched])
 
-  const scope = <button className={infoClass} onClick={() => open('scope')}><Icon name="info" />Simulation scope</button>
+  const scope = <button className="button-secondary" onClick={() => open('scope')}><Icon name="info" />Simulation scope</button>
   return (
     <div className={`grid min-w-0 grid-cols-1 ${matched ? 'gap-[var(--panel-gap)]' : 'gap-2.5 xl:gap-1.5'}`}>
       <div className="panel flex flex-wrap items-center justify-between gap-2 py-2">
@@ -146,7 +150,7 @@ function Simulation({ report, population, mode, onChange }: Props) {
           <section className="panel min-w-0 border border-main/10 py-1.5">
             <div className="mb-1 flex flex-wrap items-center gap-x-5 gap-y-1">
               <h2 className="text-subtitle">Reservation policies</h2>
-              <button className={infoClass} onClick={() => open('definitions')}><Icon name="info" />Policy definitions</button>
+              <button className="button-secondary" onClick={() => open('definitions')}><Icon name="info" />Policy definitions</button>
               <span className="text-caption text-support xl:ml-auto">Fusion reservation = {setting(fusion)} / Limit applies to overall congestion only</span>
             </div>
             <PolicyTable scenario={scenario} onSelect={open} />
@@ -154,7 +158,7 @@ function Simulation({ report, population, mode, onChange }: Props) {
         </>
       )}
       <footer className="text-caption text-support">Reservations are independent per institution-hour. Shared link capacity, packet loss and queueing delay are outside this simulation.</footer>
-      <dialog ref={dialog} aria-labelledby="simulation-details" className="panel m-auto w-[min(58rem,95%)] text-main backdrop:bg-black/70">
+      <Dialog ref={dialog} aria-labelledby="simulation-details" className="panel m-auto w-[min(58rem,95%)]">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-subtitle" id="simulation-details">{content === 'scope' ? 'Simulation scope' : content === 'definitions' ? 'Policy definitions' : content === 'values' ? 'Policy values' : name(content.policy, true)}</h2>
           <form method="dialog"><button className="form-control cursor-pointer">Close</button></form>
@@ -179,7 +183,7 @@ function Simulation({ report, population, mode, onChange }: Props) {
               </dl>
             </>
           )}
-      </dialog>
+      </Dialog>
     </div>
   )
 }

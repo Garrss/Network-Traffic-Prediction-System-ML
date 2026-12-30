@@ -1,4 +1,4 @@
-import models from '../infrastructure/models.json' with { type: 'json' }
+import models from '../infrastructure/metadata.json' with { type: 'json' }
 
 export const HOUR = 3600000
 export const header = 'timestamp,id_institution,n_bytes,n_flows,n_packets,tcp_udp_ratio_bytes,tcp_udp_ratio_packets,dir_ratio_bytes,dir_ratio_packets'
@@ -47,7 +47,7 @@ export function toCSV({id,rows}: Input) {
   return [header,...rows.map(([ms,...values])=>[new Date(ms!).toISOString().replace('.000',''),id,...values].join(','))].join('\n')
 }
 
-export function validate({id,target,rows}: Input) {
+export function validate({id,target,rows}: Input, source: 'csv' | 'historical' = 'csv') {
   const profile = (models.profiles as Record<string,number>)[id]
   const history = new Map(rows.map(r=>[r[0]!,r]))
   const lag = (n:number) => history.get(target-n*HOUR)?.[1] ?? NaN
@@ -58,13 +58,13 @@ export function validate({id,target,rows}: Input) {
   const error = !rows.length ? 'No historical observations for this target.'
     : profile === undefined ? 'Unknown CESNET institution. Use an ID with a training profile.'
     : !previous ? 'Missing previous hour. Select a different target.'
-    : !Number.isFinite(weekly) ? 'Missing weekly lag. Include the observation exactly 168 hours before the target.' : ''
+    : source === 'csv' && !Number.isFinite(weekly) ? 'Missing weekly lag. Include the observation exactly 168 hours before the target.' : ''
   return {profile,previous,weekly,count,sequence,error}
 }
 
 const prague = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-export function features(input:Input) {
-  const {profile,previous,weekly,count,sequence:s,error} = validate(input)
+export function features(input:Input, source: 'csv' | 'historical' = 'csv') {
+  const {profile,previous,weekly,count,sequence:s,error} = validate(input, source)
   if (error) throw Error(error)
   const mean = (v:number[])=>v.reduce((a,b)=>a+b,0)/v.length
   const avg = mean(s)

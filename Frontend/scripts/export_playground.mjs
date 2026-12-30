@@ -56,4 +56,5 @@ for (const file of readdirSync(root+folder).filter(s=>/^\d+\.csv$/.test(s))) {
 }
 assert.equal(count,1316064)
 save('history', history)
-save('models',{trees,base:JSON.parse(learner.learner_model_param.base_score)[0],members,profiles,holidays})
+save('models',{trees,base:JSON.parse(learner.learner_model_param.base_score)[0],members})
+save('metadata',{profiles,holidays})

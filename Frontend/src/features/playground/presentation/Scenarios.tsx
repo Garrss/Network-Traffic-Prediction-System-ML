@@ -1,7 +1,8 @@
+import { Dialog } from '@/app/Dialog'
 import { useRef } from 'react'
 import { Icon } from '@/app/Icon'
 import { date, time } from '@/features/forecast/application/replay'
-import { HOUR, type Input } from '../application/input'
+import { HOUR, validate, type Input } from '../application/input'
 
 const scenarios = [
   ['ready', 'Historical ready', 'Institution 128 · 24 consecutive hours'],
@@ -18,9 +19,9 @@ export type Scenario = typeof scenarios[number][0]
 export function ScenarioMenu({ onSelect }: { onSelect: (scenario: Scenario) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   return <>
-    <button className="min-h-touch cursor-pointer rounded-control border border-highlight/30 bg-selected px-4 text-control text-highlight hover:border-highlight"
+    <button className="button-secondary"
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>All scenarios</button>
-    <dialog ref={dialog} aria-labelledby="scenario-title" className="panel m-auto w-[min(40rem,94%)] text-main backdrop:bg-black/70">
+    <Dialog ref={dialog} aria-labelledby="scenario-title" className="panel m-auto w-[min(40rem,94%)]">
       <div className="flex items-center justify-between gap-2">
         <h2 id="scenario-title" className="text-subtitle">All scenarios</h2>
         <form method="dialog"><button aria-label="Close" className="grid size-11 cursor-pointer place-items-center rounded-control hover:bg-input"><Icon name="close" /></button></form>
@@ -34,7 +35,7 @@ export function ScenarioMenu({ onSelect }: { onSelect: (scenario: Scenario) => v
             <span className="text-caption text-support">{description}</span>
           </button>)}
       </div>
-    </dialog>
+    </Dialog>
   </>
 }
 
@@ -55,7 +56,7 @@ export function SelectionSummary({ input, count }: { input: Input; count: number
     </div>
     <div>
       <strong>Validated input</strong>
-      <p className="mt-1 text-support">{count}/24 hourly inputs and weekly lag available.</p>
+      <p className="mt-1 text-support">{count}/24 hourly inputs · Weekly lag {Number.isFinite(validate(input, 'historical').weekly) ? 'available' : 'missing (trained default)'}.</p>
     </div>
   </section>
 }

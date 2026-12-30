@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { ExplanationPanel } from './ExplanationPanel'
 import { sensitivity } from '../application/explanation'
 import { inferHistorical } from '../infrastructure/inference'
@@ -7,13 +8,12 @@ import { getJson, useRemote } from '@/app/Remote'
 import { useMemo, useEffect, useReducer, useRef, useState } from 'react'
 import { convert, date, time } from '@/features/forecast/application/replay'
 import { columns, features, HOUR, readCSV, toCSV, validate, type Input, type Model } from '../application/input'
-import { predict } from '../application/predict'
 import { historical, institutions, observed, splitWindow } from '../infrastructure/historical'
 
 const initial = '2024-07-10T12:00'
 const examples = ['Complete history', 'Gap in history', 'Missing last value']
 const panel = 'panel min-w-0 border border-main/10 max-md:p-4'
-const secondary = 'min-h-touch cursor-pointer rounded-control border border-highlight/30 bg-selected px-3 text-control text-highlight hover:border-highlight'
+const secondary = 'button-secondary'
 const modes: Model[] = ['Auto','Fusion 50/50','XGBoost','LSTM ensemble']
 const utc = (ms:number) => new Date(ms).toISOString().slice(11,16)
 const template = toCSV(historical('128',Date.parse(initial+'Z')))
@@ -39,11 +39,11 @@ function Template() {
       <button className={secondary+" max-md:w-full"} onClick={()=>dialog.current?.showModal()}>Preview Template</button>
       <a className="py-2 text-control text-highlight hover:underline" download="128_complete.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(template)}>Download Template</a>
     </div>
-    <dialog ref={dialog} className="panel m-auto w-[min(95%,31rem)] text-main backdrop:bg-black/70" aria-labelledby="template-title">
+    <Dialog ref={dialog} className="panel m-auto w-[min(95%,31rem)]" aria-labelledby="template-title">
       <h2 id="template-title" className="text-subtitle">CSV template</h2>
       <TemplateColumns />
       <form method="dialog"><button className="button-primary">Close</button></form>
-    </dialog>
+    </Dialog>
   </section>
 }
 
@@ -68,14 +68,9 @@ function Result({result,actual}:{result:Prediction;actual?:number}) {
   const [reveal,setReveal] = useState(false)
   const [unit,setUnit] = useState<'Mbps'|'GB'>('Mbps')
   const value = (bytes:number)=>convert(bytes,unit).toFixed(6).replace(/(\.\d{3})0+$/, '$1')+' '+unit
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    heading.current?.focus({preventScroll:true})
-    heading.current?.closest('section')?.scrollIntoView({block:'nearest'})
-  }, [])
-  return <section className="rounded-panel border border-highlight/30 bg-selected p-inset" aria-live="polite">
+  return <section className="rounded-panel border border-highlight/30 bg-selected p-inset">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 ref={heading} tabIndex={-1} className="text-subtitle outline-none">Prediction result</h2>
+      <h2 id="prediction-result" tabIndex={-1} className="text-subtitle scroll-mt-4">Prediction result</h2>
       <select aria-label="Result unit" className="form-control" value={unit} onChange={e=>setUnit(e.target.value as typeof unit)}><option>Mbps</option><option>GB</option></select>
     </div>
     <p className="my-2 text-metric text-highlight">{value(result.bytes)}</p>
@@ -188,7 +183,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
     <ScenarioMenu onSelect={selectScenario} />
     </div>
     {summary && input ? <div className="grid min-w-0 grid-cols-1 gap-5 @min-[43rem]:grid-cols-[1fr_1.65fr]">
-      <SelectionSummary input={input} count={validate(input).count} />
+      <SelectionSummary input={input} count={validate(input, 'historical').count} />
       <Inference actual={actual} key={revision} input={input} csv={false} onReview={review} summary simulateFailure={scenario === 'failure'} />
     </div> : <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--panel-gap)] max-md:gap-4 @min-[43rem]:grid-cols-[1fr_1.12fr]">
       <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)] max-md:gap-4">
@@ -205,7 +200,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
             <h2 className="text-subtitle wrap-anywhere">{file?.name ?? 'Choose an hourly CSV'}</h2>
             <p className="my-2 text-support">{file ? 'Institution '+file.input.id+' · '+file.input.rows.length+' rows · 9 columns' : 'One CESNET institution per file · Up to 5 MB'}</p>
             <div className={file ? "flex flex-wrap gap-2" : "flex justify-center max-md:mt-4"}>
-              <label className={`relative overflow-hidden focus-within:ring-2 focus-within:ring-focus ${file ? secondary+" inline-flex items-center" : "button-primary min-w-44 hover:bg-action-hover"}`}>
+              <label className={`relative overflow-hidden focus-within:ring-2 focus-within:ring-focus ${file ? secondary : "button-primary min-w-44 hover:bg-action-hover"}`}>
                 {busy?'Reading CSV…':file?'Replace File':'Choose CSV'}
                 <input ref={fileInput} type="file" accept=".csv,text/csv" disabled={busy}
                   className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event=>{
@@ -270,7 +265,8 @@ interface InferenceProps {
 }
 
 function Inference({actual,input,csv,summary,simulateFailure,onReview}:InferenceProps) {
-  const check = validate(input)
+  const source = csv ? 'csv' : 'historical'
+  const check = validate(input, source)
   const initialRun: Run = simulateFailure
     ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run inference.' }
     : { status: 'ready', choice: 'Auto' }
@@ -287,10 +283,16 @@ function Inference({actual,input,csv,summary,simulateFailure,onReview}:Inference
     const controller = new AbortController()
     async function execute() {
       try {
-        const result: Prediction = csv ? predict(features(input), check.sequence, choice)
-          : await inferHistorical(input, choice, controller.signal)
-        if (csv) result.sensitivity = sensitivity(input, result.bytes, sample =>
-          predict(features(sample), validate(sample).sequence, choice).bytes)
+        let result: Prediction
+        if (csv) {
+          const { predict } = await import('../application/predict')
+          if (controller.signal.aborted) return
+          result = predict(features(input), check.sequence, choice)
+          result.sensitivity = sensitivity(input, result.bytes, sample =>
+            predict(features(sample), validate(sample).sequence, choice).bytes)
+        } else {
+          result = await inferHistorical(input, choice, controller.signal)
+        }
         if (!controller.signal.aborted) dispatch({type:'success',result})
       } catch(err) {
         if (!controller.signal.aborted) dispatch({type:'failure',message:err instanceof Error ? err.message : 'Unable to run the selected model.'})
@@ -302,13 +304,13 @@ function Inference({actual,input,csv,summary,simulateFailure,onReview}:Inference
       controller.abort()
     }
   },[running,choice,input,unavailable,csv])
-  const vector = unavailable ? undefined : features(input)
+  const vector = unavailable ? undefined : features(input, source)
   const missing = vector?.filter(Number.isNaN).length ?? 0
   const checks = [
     ['Required columns','9 / 9 matched'],
     ['Institution profile',check.profile===undefined?'Unknown':input.id+' found'],
     ['Hourly timestamps',input.rows.length+' unique'],
-    ['Weekly lag',Number.isFinite(check.weekly)?'Available':'Missing'],
+    ['Weekly lag',Number.isFinite(check.weekly)?'Available':csv?'Missing':'Missing · trained default'],
     ['Previous hour',check.previous?'Available':'Missing'],
     ['LSTM window',check.count+' / 24 hours'],
   ]
@@ -318,8 +320,15 @@ function Inference({actual,input,csv,summary,simulateFailure,onReview}:Inference
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 2.5 13 8l-9 5.5Z" /></svg>
         {failure?'Retry Inference':result?'Run Again':'Run Inference'}
       </button>}
+    {result && <button className={secondary} aria-controls="prediction-result"
+      onClick={() => document.getElementById('prediction-result')?.focus()}>View prediction result</button>}
     {!running && <button className={secondary} onClick={onReview}>{csv?'Review File':'Review Selection'}</button>}
   </div>
+  const announcement = <p role="status" aria-atomic="true" className={result ? 'mb-3 text-control text-highlight' : 'sr-only'}>
+    {result && <>Forecast ready · {result.model}
+      {!Number.isFinite(check.weekly) && result.model !== 'LSTM ensemble' && ' · The weekly value was missing. XGBoost used its trained default.'}
+    </>}
+  </p>
   const progress = running ? <div role="status" className="mb-4 flex items-center gap-3 text-highlight">
     <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-highlight border-r-transparent motion-safe:animate-spin" />
     Running inference… {model}
@@ -334,7 +343,7 @@ function Inference({actual,input,csv,summary,simulateFailure,onReview}:Inference
       <h2 className="text-metric">{failure?'Inference failed':running?'Running inference':full?'Model available':'XGBoost Fallback'}</h2>
       <p className="mt-3 text-support">{full?'Fusion 50/50 uses the LSTM ensemble and XGBoost.':'The LSTM needs 24 consecutive hours. XGBoost can use this history.'}</p>
     </div>}
-    <div className="mt-auto">{progress}{actions}</div>
+    <div className="mt-auto">{progress}{announcement}{actions}</div>
   </section>
 
   return <div className="grid min-w-0 grid-cols-1 gap-[var(--panel-gap)]">
@@ -361,8 +370,8 @@ function Inference({actual,input,csv,summary,simulateFailure,onReview}:Inference
       <h2 className="mt-3 text-subtitle text-highlight">{model}</h2>
       <p className="my-2 text-support">{!full?'The LSTM needs 24 consecutive hours. XGBoost handles gaps in the window.':model==='Fusion 50/50'?'LSTM and XGBoost each contribute 50%. All 24 hourly values are available.':'All 24 hourly values are available.'}</p>
       {progress}
-      {!result && actions}
+      {announcement}{actions}
     </section>}
-    {result && <><Result result={result} actual={actual} />{actions}</>}
+    {result && <Result result={result} actual={actual} />}
   </div>
 }

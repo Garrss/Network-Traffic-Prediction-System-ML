@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { AutomaticDialog } from './AutomaticDialog'
 import { Remote, useRemote } from '@/app/Remote'
 import { forecastsFor, loadCatalogue, type Catalogue } from '../infrastructure/replayRepository'
@@ -108,7 +109,7 @@ function Replay({ info }: { info: Catalogue }) {
             <strong className="border-main/20 text-main sm:border-l sm:pl-5">{model === 'Fusion' ? '24/24 hours available' : 'Incomplete 24-hour history'}</strong>
             <span className="lg:ml-auto desktop:mr-10">Target {interval(target)} · 1h ahead</span>
             {institutions.includes(example[0]) && days.get(date(example[1]))?.has(example[1]) && (
-              <button className="min-h-touch cursor-pointer rounded-control border border-highlight/30 desktop:min-w-60 bg-selected px-4 text-control text-highlight hover:border-highlight"
+              <button className="button-secondary desktop:min-w-60"
                 onClick={() => { setId(example[0]); setTarget(example[1]) }}>
                 {model === 'Fusion' ? 'Fallback · Inst. 8, 3 Jun' : 'Fusion · Inst. 241, 10 Jul'}
               </button>
@@ -127,7 +128,7 @@ function Replay({ info }: { info: Catalogue }) {
               : '50% LSTM ensemble (' + value(current.lstmBytes) + ') + 50% XGBoost (' + value(current.xgbBytes) + ')'}</span>
             <span className="text-caption">CESNET-TimeSeries24</span>
           </footer>
-          <dialog ref={details} aria-labelledby="forecast-title" className="panel m-auto w-[min(28rem,92%)] text-main backdrop:bg-black/70">
+          <Dialog ref={details} aria-labelledby="forecast-title" className="panel m-auto w-[min(28rem,92%)]">
             <h2 id="forecast-title" className="text-subtitle">Forecast details</h2>
             <p className="my-3 text-support">Institution {id} · {day} · {interval(target)}</p>
             <p className="text-metric text-highlight">{value(current.predictedBytes)}</p>
@@ -137,7 +138,7 @@ function Replay({ info }: { info: Catalogue }) {
             <p>GRU ensemble (comparison only) · {current.gruBytes == null ? 'Unavailable' : value(current.gruBytes)}</p>
             <p className="mt-3 text-support">Actual hidden until {time(target + HOUR)} CEST.</p>
             <form method="dialog" className="mt-4 text-right"><button className="button-primary">Close</button></form>
-          </dialog>
+          </Dialog>
         </>
       )}
     </>
@@ -146,7 +147,7 @@ function Replay({ info }: { info: Catalogue }) {
 
 function Metric({ label, number, note, primary }: { label: string; number: string; note: string; primary?: boolean }) {
   return (
-    <div className={`rounded-card border px-3 py-[var(--panel-gap)] ${primary ? 'min-[360px]:max-sm:order-first min-[360px]:max-sm:col-span-2 border-highlight/30 bg-selected' : 'border-main/10 bg-panel'}`}>
+    <div data-primary={primary} className={`metric-card py-[var(--panel-gap)] ${primary ? 'min-[360px]:max-sm:order-first min-[360px]:max-sm:col-span-2' : ''}`}>
       <h2 className={`text-control ${primary ? 'text-highlight' : 'text-support min-[360px]:max-sm:min-h-[2lh]'}`}>{label}</h2>
       <p className="my-1 text-metric tabular-nums">{number}</p>
       <p className="text-caption text-support">{note}</p>

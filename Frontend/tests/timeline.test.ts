@@ -19,3 +19,11 @@ test('an empty or all-zero series has a finite plotting scale', () => {
   assert.equal(timeline(start, 72, []).peak, 1)
   assert.equal(timeline(start, 24, [{hourStart:start, observedBytes:0, reservedBytes:0, predictedBytes:0}]).peak, 1)
 })
+
+test('preview compares unrounded congestion with the population target', async () => {
+  const {windowCongestion} = await import('../src/features/bandwidth/presentation/format.ts')
+  assert.match(windowCongestion(.125,.05), /12.500% .*above the 5% overall target/)
+  assert.match(windowCongestion(.01,.01), /equal to/)
+  assert.match(windowCongestion(.0071,.01), /below/)
+  assert.match(windowCongestion(.050001,.05), /above/)
+})
