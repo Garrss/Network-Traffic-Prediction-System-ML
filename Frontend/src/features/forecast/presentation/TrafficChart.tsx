@@ -1,3 +1,4 @@
+import { ChartTooltip } from '@/app/ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
 import { amount, convert, date, HOUR, time, type Point, type Unit } from '../application/replay'
 
@@ -18,6 +19,7 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 900, height: 264 })
   const [hover, setHover] = useState<number>()
+  const [cursor, setCursor] = useState(points.length - 1)
   const target = points.at(-1)!
   const selected = hover === undefined ? undefined : points[hover]
   useEffect(() => {
@@ -57,7 +59,7 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
           ))}
         </div>
         <a href={'#prediction-playground?institution=' + encodeURIComponent(institution) + '&target=' + target.ms}
-          className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control border border-highlight/50 bg-selected px-3 text-control text-highlight hover:border-highlight">
+          className="button-secondary">
           Open in Playground <span aria-hidden="true" className="text-lg">↗</span>
         </a>
       </div>
@@ -101,14 +103,34 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
                 <text x={i === 8 && gap < 40 ? width - 2 : x(i)} y={height - 11} textAnchor={i === 8 && gap < 40 ? 'end' : 'middle'}
                   className={i === 8 ? 'fill-highlight text-xs font-bold' : 'fill-support text-xs'}>{time(point.ms)}</text>
               )}
-              <rect x={x(i) - gap / 2} width={gap} height={height - 4} fill="transparent"
-                onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}
-                onClick={i === 8 ? onDetails : undefined} className={i === 8 ? 'cursor-pointer' : ''} />
             </g>
           ))}
         </svg>
+        <div role="group" aria-label="Hourly values. Use left and right arrows to inspect hours.">
+          {points.map((point, i) => (
+            <button key={i} type="button" tabIndex={cursor === i ? 0 : -1}
+              className="absolute top-0 h-full rounded-control focus-visible:-outline-offset-2 last:cursor-pointer"
+              style={{ left: x(i) - gap / 2, width: gap }}
+              aria-label={time(point.ms) + (i === points.length - 1 ? ' forecast details' : ' hourly values')}
+              aria-describedby={hover === i ? 'traffic-tip' : undefined}
+              aria-haspopup={i === points.length - 1 ? 'dialog' : undefined}
+              onPointerEnter={() => setHover(i)}
+              onFocus={() => { setCursor(i); setHover(i) }}
+              onBlur={() => setHover(undefined)}
+              onClick={() => i === points.length - 1 ? onDetails() : setHover(i)}
+              onKeyDown={event => {
+                const last = points.length - 1
+                const next = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(last, i + 1), Home: 0, End: last }
+                if (!Object.hasOwn(next, event.key)) return
+                event.preventDefault()
+                const index = next[event.key as keyof typeof next]
+                setHover(index)
+                event.currentTarget.parentElement?.querySelectorAll('button')[index]?.focus()
+              }} />
+          ))}
+        </div>
         {selected && (
-          <div className="pointer-events-none absolute top-7 rounded-card border border-white/15 bg-page p-3 text-caption shadow-lg"
+          <ChartTooltip id="traffic-tip" onDismiss={() => setHover(undefined)} className="top-7"
             style={hover! > 4 ? { left: '5%' } : { right: '5%' }}>
             <strong>{date(selected.ms)} · {time(selected.ms)} CEST</strong>
             {series.map(s => {
@@ -118,7 +140,7 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
                 <span className="text-main">{value === undefined ? '—' : amount(value, unit) + ' ' + unit}</span>
               </div>
             })}
-          </div>
+          </ChartTooltip>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 text-caption text-support">

@@ -1,3 +1,4 @@
+import { ChartTooltip } from '@/app/ChartTooltip'
 import { Icon } from '@/app/Icon'
 import { useState } from 'react'
 import type { Policy, Scenario } from '../domain/scenario'
@@ -58,6 +59,7 @@ export function Scatter({ scenario, onSelect, onCompare }: ChartProps & { onComp
               </svg>
               <button className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded bg-panel px-0.5 py-0.5 font-bold hover:z-10 hover:text-highlight focus-visible:z-10 ${fusion ? 'text-highlight' : ''}`}
                 style={{ left: lx + '%', top: ly + '%' }} aria-label={'View ' + name(row.policy) + ' policy'}
+                aria-describedby={active === row ? 'policy-tip' : undefined}
                 onFocus={() => setActive(row)} onBlur={() => setActive(undefined)} onClick={() => onSelect(row)}>
                 {name(row.policy)}
               </button>
@@ -68,9 +70,9 @@ export function Scatter({ scenario, onSelect, onCompare }: ChartProps & { onComp
           )
         })}
         {active && (
-          <div className={`pointer-events-none absolute z-20 rounded-control border border-main/20 bg-sidebar p-2 ${x(active.rate) > 50 ? 'left-0' : 'right-0'} ${y(active.waste) > 50 ? 'top-0' : 'bottom-0'}`}>
+          <ChartTooltip id="policy-tip" onDismiss={() => setActive(undefined)} className={`p-2 ${x(active.rate) > 50 ? 'left-0' : 'right-0'} ${y(active.waste) > 50 ? 'top-0' : 'bottom-0'}`}>
             <strong>{name(active.policy)}</strong><br />{rate(active.rate)} · {gb(active.waste)} GB
-          </div>
+          </ChartTooltip>
         )}
       </div>
       <p className="text-center text-caption text-support">Overall congestion rate (%)</p>

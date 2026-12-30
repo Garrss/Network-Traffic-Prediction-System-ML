@@ -25,7 +25,7 @@ function checkContrast(a: string, b: string, minimum: number) {
 }
 
 test('kontras teks memenuhi target 4.5:1 pada tema CESNET', () => {
-  for (const surface of ['page', 'panel', 'input', 'selected']) {
+  for (const surface of ['page', 'sidebar', 'panel', 'input', 'selected']) {
     for (const text of ['main', 'support', 'highlight']) checkContrast(text, surface, 4.5)
   }
   checkContrast('inverse', 'action', 4.5)
@@ -33,9 +33,11 @@ test('kontras teks memenuhi target 4.5:1 pada tema CESNET', () => {
 })
 
 test('kontras indikator fokus, garis kontrol dan prediksi minimal 3:1', () => {
-  for (const surface of ['page', 'panel', 'input', 'selected']) {
+  for (const surface of ['page', 'sidebar', 'panel', 'input', 'selected']) {
     checkContrast('focus', surface, 3)
     checkContrast('line-control', surface, 3)
   }
+  checkContrast('focus', 'action', 3)
+  checkContrast('page', 'action', 3)
   checkContrast('prediction', 'panel', 3)
 })

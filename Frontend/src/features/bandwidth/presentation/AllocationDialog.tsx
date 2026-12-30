@@ -1,9 +1,10 @@
+import { Dialog } from '@/app/Dialog'
 import { SessionList, SimulationPlayer, type Session } from './SimulationPlayer'
 import { useMemo, useEffect, useRef, useState } from 'react'
 import { getJson, Remote } from '@/app/Remote'
 import { loadCatalogue, type Catalogue } from '@/features/forecast/infrastructure/replayRepository'
 import type { Scenario } from '../domain/scenario'
-import { name, rate } from './format'
+import { name, rate, windowCongestion } from './format'
 
 interface Decision {
   hourStart: string
@@ -30,7 +31,7 @@ interface Replay {
 const gb = (bytes: number) => (bytes / 1e9).toFixed(4)
 const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ')
 
-function Output({ result }: { result: Decision | Replay }) {
+function Output({ result, limit }: { result: Decision | Replay; limit: number }) {
   const replay = 'rows' in result ? result : null
   const rows = 'rows' in result ? result.rows : [result]
   return <section className="mt-4 grid gap-3" aria-live="polite">
@@ -41,6 +42,7 @@ function Output({ result }: { result: Decision | Replay }) {
           'Shortfall GB': replay.shortfallGB.toFixed(3), Congestion: rate(replay.congestion) }).map(([key, v]) =>
           <div key={key} className="rounded-card bg-selected p-3"><dt className="text-caption">{key}</dt><dd className="text-subtitle">{v}</dd></div>)}
       </dl>
+      <p className="text-caption text-highlight">{windowCongestion(replay.congestion, limit)}</p>
       <p className="text-caption text-support">{replay.targets} hours evaluated · {replay.missingHours} missing · {replay.excludedHours} excluded by population</p>
     </>}
     <div className="max-h-72 overflow-auto">
@@ -138,7 +140,7 @@ function Calculator({ scenario, info, created }: { scenario: Scenario; info: Cat
       <button className="button-primary" disabled={busy}>{busy ? 'Working…' : save ? 'Create session' : 'Calculate reservation'}</button>
     </form>
     {error && <p role="alert" className="mt-3 text-highlight">{error}</p>}
-    {result && <Output result={result} />}
+    {result && <Output result={result} limit={scenario.limit} />}
   </>
 }
 
@@ -149,7 +151,7 @@ export function AllocationDialog({ scenario }: { scenario: Scenario }) {
   const load = useMemo(() => (signal: AbortSignal) => getJson<Session>('/simulations/' + view, signal), [view])
   return <>
     <button className="button-primary" onClick={() => { setOpen(true); dialog.current?.showModal() }}>Allocate bandwidth</button>
-    <dialog ref={dialog} className="panel m-auto w-[min(66rem,95%)] text-main backdrop:bg-black/70"
+    <Dialog ref={dialog} className="panel m-auto w-[min(66rem,95%)]"
       aria-labelledby="allocation-title" onClose={()=>{setOpen(false); setView('new')}}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-subtitle" id="allocation-title">Dynamic bandwidth allocation</h2>
@@ -166,6 +168,6 @@ export function AllocationDialog({ scenario }: { scenario: Scenario }) {
           : typeof view === 'number' ? <Remote load={load} label="session">{s => <SimulationPlayer initial={s} />}</Remote>
           : <SimulationPlayer initial={view} />}
       </>}
-    </dialog>
+    </Dialog>
   </>
 }

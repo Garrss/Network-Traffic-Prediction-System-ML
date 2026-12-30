@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getJson, Remote } from '@/app/Remote'
 import type { Explanation } from '@/features/playground/application/explanation'
@@ -192,13 +193,13 @@ export function AutomaticDialog(props: Props) {
   const [open, setOpen] = useState(false)
   return <>
     <button className="button-primary" onClick={()=>{setOpen(true);dialog.current?.showModal()}}>Automatic prediction</button>
-    <dialog ref={dialog} onClose={()=>setOpen(false)} aria-labelledby="automatic-title"
-      className="panel m-auto w-[min(58rem,95%)] text-main backdrop:bg-black/70">
+    <Dialog ref={dialog} onClose={()=>setOpen(false)} aria-labelledby="automatic-title"
+      className="panel m-auto w-[min(58rem,95%)]">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-subtitle" id="automatic-title">Automatic prediction</h2>
         <form method="dialog"><button className={button}>Close</button></form>
       </div>
       {open && <Schedules {...props} />}
-    </dialog>
+    </Dialog>
   </>
 }

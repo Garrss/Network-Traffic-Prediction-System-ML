@@ -62,20 +62,29 @@
     }
   }
 
-  @media (min-width: 48rem) and (max-height: 56rem) and (pointer: fine) {
-    .dashboard { --spacing-touch: 2.125rem; }
+  .skip-link {
+    @apply fixed top-3 left-3 z-50 -translate-y-[200%] rounded-control bg-main px-4 py-3 text-control text-page focus:translate-y-0;
   }
 
   .nav-item {
-    @apply flex min-h-touch items-center rounded-[10px] border border-main/10 bg-panel text-control hover:bg-input;
+    @apply flex min-h-touch items-center rounded-nav border border-main/10 bg-panel text-control text-support hover:bg-input hover:text-main;
   }
 
   .nav-item[aria-current="page"] {
     @apply border-action bg-selected text-highlight;
+    box-shadow: inset 3px 0 var(--color-action);
+  }
+
+  .nav-item[aria-current="page"] svg {
+    stroke-width: 2.25;
   }
 
   @media (pointer: coarse) {
     .dashboard .form-control { font-size: 1rem; }
+  }
+
+  dialog {
+    @apply text-main backdrop:bg-black/70;
   }
 
   dialog[open] {
@@ -92,17 +101,63 @@
     @apply rounded-panel bg-panel p-inset;
   }
 
+  .metric-card {
+    @apply min-w-0 rounded-card border border-main/10 bg-panel px-3 py-2 tabular-nums;
+  }
+
+  .metric-row {
+    @apply bg-input/50;
+  }
+
+  .metric-card[data-primary="true"] {
+    @apply border-highlight/30 bg-selected;
+  }
+
+  .chart-tooltip {
+    @apply pointer-events-none absolute z-20 max-w-full rounded-card border border-main/20 bg-page p-3 text-caption text-main shadow-lg;
+  }
+
+  .button-primary, .button-secondary {
+    @apply inline-flex min-h-touch cursor-pointer items-center justify-center gap-related rounded-control px-inset py-2 text-center text-control;
+  }
+
+  .button-secondary {
+    @apply border border-highlight/60 bg-selected text-highlight;
+  }
+
+  .button-secondary:not(:disabled):hover {
+    @apply border-highlight;
+  }
+
   .button-primary {
-    @apply inline-flex min-h-touch items-center justify-center gap-related rounded-control
-      bg-action px-inset py-2 text-control text-inverse;
+    @apply bg-action text-inverse;
+  }
+
+  .button-primary:enabled:active {
+    @apply ring-2 ring-inset ring-highlight;
   }
 
   .button-primary:enabled:hover {
     @apply bg-action-hover;
   }
 
-  .button-primary:disabled {
+  .button-primary:disabled, .button-secondary:disabled, .form-control:disabled {
     @apply cursor-not-allowed bg-input text-support;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-item, .button-primary, .button-secondary, .form-control {
+      @apply transition-colors duration-150;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .nav-item[aria-current="page"] { border: 2px solid Highlight; }
+    .button-primary { border: 1px solid ButtonText; }
+  }
+
+  .form-control:enabled:hover {
+    @apply border-highlight;
   }
 
   .form-control {

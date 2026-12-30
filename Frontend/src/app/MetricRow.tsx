@@ -9,8 +9,7 @@ interface Props {
 
 export function MetricRow({ title, status, fields, primary }: Props) {
   return (
-    <div className={`rounded-card border px-3 py-2 text-caption tabular-nums ${primary
-      ? 'border-highlight/30 bg-selected' : 'border-main/10 bg-input/50'}`}>
+    <div data-primary={primary} className="metric-card text-caption metric-row">
       <div className="flex flex-wrap items-center justify-between gap-x-2 font-bold">
         <div className={primary ? 'text-highlight' : ''}>{title}</div>
         {status && <span>{status}</span>}

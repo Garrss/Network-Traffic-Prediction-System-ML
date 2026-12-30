@@ -1,8 +1,8 @@
-/* CESNET · Token reference v1.0 · Figma 230:354 */
+/* CESNET · Design System v1.1 */
 @theme static {
   --breakpoint-desktop: 87.5rem;
   --breakpoint-sidebar: 74rem;
-  --color-page: #101010;
+  --color-page: #100f10;
   --color-sidebar: #0a0a0a;
   --color-panel: #1c1a1a;
   --color-input: #292524;
@@ -18,6 +18,9 @@
   --color-prediction: #ff5724;
 
   --font-sans: "DM Sans", system-ui, sans-serif;
+  --text-brand: 0.625rem;
+  --text-brand--line-height: 1rem;
+  --tracking-brand: 0.12em;
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.125rem;
   --text-body: 0.875rem;
@@ -39,10 +42,12 @@
   --text-metric--font-weight: 700;
 
   --spacing: 0.25rem;
+  --spacing-sidebar: clamp(13rem, 16vw, 14.125rem);
   --spacing-touch: 2.75rem;
   --spacing-inset: 1rem;
   --spacing-related: 0.5rem;
   --radius-control: 0.5rem;
+  --radius-nav: 0.625rem;
   --radius-card: 0.75rem;
   --radius-panel: 1rem;
 }

@@ -1,3 +1,4 @@
+import { Dialog } from '@/app/Dialog'
 import { Icon } from '@/app/Icon'
 import { useRef } from 'react'
 
@@ -14,13 +15,13 @@ export function MetricDefinitions() {
   const dialog = useRef<HTMLDialogElement>(null)
   return (
     <>
-      <button className="flex min-h-touch cursor-pointer items-center gap-2 rounded-control border border-highlight/25 bg-selected px-4 text-control text-highlight hover:border-highlight"
+      <button className="button-secondary"
         aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         <Icon name="info" />
         Metric definitions
       </button>
-      <dialog ref={dialog} aria-labelledby="definitions-title"
-        className="m-auto w-[min(35rem,92%)] rounded-panel border border-highlight/30 bg-panel px-5 pb-4 text-main backdrop:bg-black/70">
+      <Dialog ref={dialog} aria-labelledby="definitions-title"
+        className="m-auto w-[min(35rem,92%)] rounded-panel border border-highlight/30 bg-panel px-5 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 pt-2">
           <h2 className="text-subtitle" id="definitions-title">How to read the scores</h2>
           <form method="dialog" className="text-highlight">
@@ -36,7 +37,7 @@ export function MetricDefinitions() {
           ))}
         </dl>
         <p className="mt-2 text-support">Negative bias means the model underpredicts traffic overall.</p>
-      </dialog>
+      </Dialog>
     </>
   )
 }
