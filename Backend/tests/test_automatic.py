@@ -74,9 +74,9 @@ def test_due_worker_in_isolated_schema(database):
     job = call(app, data=dict(id_institution=8, start="2024-06-04T22:00Z", hours=24), status=201)
     assert poll(conn, root) == 0
     assert poll(conn, root) > 0
-    skipped = call(app, "/" + str(job["id"]))
-    assert skipped["skipped"][0]["reason"] == "missing_weekly"
-    assert skipped["predictions"] == 0 and skipped["elapsedHours"] == 1
+    result = call(app, "/" + str(job["id"]))
+    assert not result["skipped"]
+    assert result["predictions"] == result["elapsedHours"] == 1
 
 
 def test_invalid_schedule(database):

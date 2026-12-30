@@ -441,7 +441,7 @@
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
               "const r = pm.response.json();",
-              "pm.test('Status dan hasil simulasi', () => pm.expect(r.elapsedHours===72 && r.metrics.targets===44 && r.skipped.some(s=>s.reason==='missing_weekly')).to.eql(true));"
+              "pm.test('Status dan hasil simulasi', () => pm.expect(r.elapsedHours===72 && r.metrics.targets===45 && r.rows.some(s=>s.hourStart==='2024-06-04T22:00:00Z')).to.eql(true));"
             ]
           }
         }

@@ -114,8 +114,6 @@ def run(engine, institution, target, history, choice, explain):
         raise HTTPException(404, "Unknown institution profile")
     if target - HOUR not in history:
         raise HTTPException(422, "Missing previous hour")
-    if target - 168 * HOUR not in history:
-        raise HTTPException(422, "Missing weekly lag")
     if choice in ("LSTM ensemble", "Fusion 50/50") and any(
             target - i * HOUR not in history for i in range(1, 25)):
         raise HTTPException(422, "This model requires 24 consecutive hours")
@@ -154,4 +152,7 @@ def predict(request: Request, payload: Playground) -> Prediction:
         if time in history or not target - 168 * HOUR <= time < target:
             raise HTTPException(422, "Expected unique hours in the 168 hours before target")
         history[time] = dict(zip(MEASURES, values, strict=True))
+    # Manual uploads retain the strict CSV contract. CESNET history uses native missing values.
+    if target - 168 * HOUR not in history:
+        raise HTTPException(422, "Missing weekly lag")
     return run(engine_for(request), int(payload.id), target, history, payload.model, payload.explain)

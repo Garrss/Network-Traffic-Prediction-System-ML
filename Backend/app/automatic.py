@@ -24,9 +24,8 @@ def forecast(db, root, job, target):
     inst = job.institution_id
     raw = TrafficRepository().history(inst, target - 168*HOUR, target).to_pylist()
     history = {r["time"]: r for r in raw}
-    for lag, reason in [(1, "missing_previous"), (168, "missing_weekly")]:
-        if target - lag * HOUR not in history:
-            return reason
+    if target - HOUR not in history:
+        return "missing_previous"
 
     # The 1% winner is XGBoost, so explain XGBoost itself even for a full window.
     cfg = config["allocation"]
@@ -39,7 +38,7 @@ def forecast(db, root, job, target):
         raise HTTPException(503, "Model reference unavailable")
     run_id = db.scalar(insert(m.runs).values(
         schedule_id=job.id, institution_id=inst, target_time=target, mode="automatic", source="inference",
-        input_reference={"windowHours": 168, "observedHours24": pred.observedHours24,
+        input_reference={"windowHours": 168, "missingFeatures": pred.missingFeatures, "observedHours24": pred.observedHours24,
                          "previousBytes": pred.previousBytes, "model": pred.model}
     ).returning(m.runs.c.id))
     prediction = db.scalar(insert(m.predictions).values(

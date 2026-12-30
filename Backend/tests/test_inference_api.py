@@ -151,3 +151,15 @@ def test_flat_input_and_fusion_weights(api):
     for f in fusion["factors"]:
         assert f["contributionBytes"] == .5 * separate[f["source"], f["key"]]
     assert fusion["floorAdjustmentBytes"] == .5 * (xgb["floorAdjustmentBytes"] + lstm["floorAdjustmentBytes"])
+
+
+def test_historical_missing_weekly_matches_replay_with_explanation(api):
+    target = "2024-06-04T22:00:00Z"
+    row, = request(api, "forecasts", id_institution=8, start=target,
+                   end="2024-06-04T23:00:00Z").json()
+    result = request(api, "inference/historical", dict(id_institution=8, target=target, explain=True))
+    assert result.status_code == 200
+    data = result.json()
+    assert "bytes_lag_168h" in data["missingFeatures"]
+    assert data["explanation"]["factors"]
+    assert data["predictedBytes"] == pytest.approx(row["predictedBytes"], abs=1000, rel=1e-5)
