@@ -14,7 +14,9 @@ export function convert(bytes: number, unit: Unit) {
 }
 
 export function amount(bytes: number, unit: Unit) {
-  return convert(bytes, unit).toFixed(4)
+  const n = convert(bytes, unit)
+  if (n !== 0 && Math.abs(n) < .0001) return n < 0 ? '>−0.0001' : '<0.0001'
+  return n.toFixed(4)
 }
 
 export function indexForecasts(rows: readonly HourlyForecast[]) {
@@ -32,13 +34,13 @@ export function indexForecasts(rows: readonly HourlyForecast[]) {
 }
 
 // Preserve missing hours and mask the unrevealed observation before rendering.
-export function replayWindow(series: ReadonlyMap<number, HourlyForecast>, target: number) {
+export function replayWindow(series: ReadonlyMap<number, HourlyForecast>, target: number, revealed = false) {
   return Array.from({ length: 9 }, (_, i) => {
     const ms = target - (8 - i) * HOUR
     const row = series.get(ms)
     return {
       ms,
-      observed: ms < target ? row?.observedBytes : undefined,
+      observed: ms < target || revealed ? row?.observedBytes : undefined,
       predicted: row?.predictedBytes,
       previous: row?.previousBytes,
       fallback: row?.lstmBytes === null,

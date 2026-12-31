@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
@@ -69,8 +69,9 @@ try {
   await key('End')
   await focused(target)
   await key('Enter')
-  await page.getByRole('dialog').waitFor()
+  await page.getByRole('heading', {name:'Forecast details'}).waitFor()
   await key('Escape')
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-forecast-target'))
   await focused(target)
   await checkLayout()
   await page.setViewportSize({ width: 320, height: 640 })
@@ -94,78 +95,136 @@ try {
   await page.getByRole('link', { name: 'Prediction Playground' }).click()
   const view = () => button('View prediction result').click()
   const run = () => button('Run Inference').click()
+  const frames = []
+  const snapshot = async name => {
+    if (!process.argv.includes('--snapshot')) return
+    frames.push(name)
+    for (const width of [1440, 1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.mouse.move(2, 2)
+      await page.evaluate(() => window.scrollTo(0,0))
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name + ' ' + width)
+      await page.screenshot({ path: 'dist/audit/' + name + '-' + width + '.png', fullPage: true, animations: 'disabled' })
+    }
+    console.log(name)
+  }
+  await button('Edit selection').click()
+  await page.getByRole('combobox', { name: 'Institution' }).selectOption('8')
+  await page.getByLabel('Target date').fill('2024-06-04')
+  await page.getByLabel('Hour · UTC').selectOption('22:00')
+  await button('Apply selection').click()
+  const validation = page.locator('summary').filter({ hasText: 'Feature validation' })
+  await validation.click()
+  await page.getByText('Missing · trained default').waitFor()
+  await snapshot('Validation')
+  await page.setViewportSize({width:1440, height:1000})
+  await page.getByLabel('Model', {exact:true}).selectOption('XGBoost')
+  await page.getByText('XGBoost', {exact:true}).filter({visible:true}).first().waitFor()
+  await button('Edit selection').click()
   await page.getByRole('combobox', { name: 'Institution' }).selectOption('241')
+  await page.getByLabel('Target date').fill('2024-07-10')
+  await page.getByLabel('Hour · UTC').selectOption('12:00')
+  await button('Apply selection').click()
+  await page.getByText('Observed traffic', {exact:true}).waitFor()
+  await page.mouse.move(2, 2)
+  await snapshot('Setup')
   await checkLayout()
   let attempts = 0
+  let resume
+  const pending = new Promise(resolve => { resume = resolve })
   const previousBytes = 12611235
   const predictedBytes = 22119000
-  await page.route('**/inference/historical', route => {
+  await page.route('**/inference/historical', async route => {
     const { target, model, id_institution } = route.request().postDataJSON()
     attempts++
-    if (attempts === 1) return route.fulfill({ status: 503 })
-    const weight = model === 'Auto' ? .5 : model === 'XGBoost' ? 1 : 0
+    if (attempts === 1) {
+      await pending
+      return route.fulfill({ status: 503 })
+    }
+    const fallback = id_institution === 8
+    const prior = fallback ? 4342000 : previousBytes
+    const weight = fallback ? 1 : model === 'Auto' ? .5 : model === 'XGBoost' ? 1 : 0
     const factors = Array.from({ length: weight === .5 ? 49 : weight ? 25 : 24 }, (_, i) => ({
       key: 'bytes_lag_' + (i + 1) + 'h', value: previousBytes,
       source: weight && i < 25 ? 'XGBoost' : 'LSTM', contributionBytes: [16000000, -12000000, 9000000, -5000000, 2000000][i] ?? 0,
     }))
     const bytes = weight * 31643000 + (1 - weight) * 12595000
     return route.fulfill({ json: {
-      institutionId: String(id_institution), hourStart: target, previousBytes,
-      predictedBytes: bytes, xgbBytes: 31643000, lstmBytes: 12595000,
-      model: model === 'Auto' ? 'Fusion 50/50' : model,
+      institutionId: String(id_institution), hourStart: target, previousBytes: prior,
+      predictedBytes: bytes, xgbBytes: 31643000, lstmBytes: fallback ? null : 12595000,
+      model: fallback ? 'XGBoost Fallback' : model === 'Auto' ? 'Fusion 50/50' : model,
       explanation: {
         factors, xgbWeight: weight, lstmWeight: 1 - weight, lstmReferenceBytes: weight === 1 ? null : 41059000,
-        referenceCorrectionBytes: bytes - previousBytes - 10000000, floorAdjustmentBytes: 0,
-        numericalErrorBytes: 0, changeBytes: attempts === 2 ? 0 : bytes - previousBytes,
+        referenceCorrectionBytes: bytes - prior - 10000000, floorAdjustmentBytes: 0,
+        numericalErrorBytes: 0, changeBytes: attempts === 2 ? 0 : bytes - prior,
       },
     } })
   })
   await run()
+  await page.getByText('Running inference…').waitFor()
+  await snapshot('Running')
+  resume()
   await page.getByText(/Inference service unavailable/).waitFor()
   await button('Retry Inference').click()
-  await page.getByText('Explanation unavailable').waitFor()
+  await page.getByText('Invalid forecast explanation').waitFor()
+  await snapshot('Invalid')
   await button('Retry Inference').click()
   await view()
   await page.getByText('Hidden', { exact: true }).waitFor()
-  if (process.argv.includes('--snapshot')) {
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 1000 })
-      await page.screenshot({ path: 'dist/playground-' + width + '.png', fullPage: true })
-    }
-  }
+  await snapshot('Forecast')
   await page.getByText((predictedBytes / 1e6).toFixed(3), { exact: true }).waitFor()
   await page.getByText('12.611', { exact: true }).waitFor()
   await checkLayout()
   await button('Reveal actual').click()
   assert.equal(await page.getByText('Hidden', { exact: true }).count(), 0)
+  await snapshot('Observed')
+  await button('Back to forecast').click()
   await page.getByLabel('Result unit').selectOption('GB')
   await page.getByText('0.022119', { exact: true }).waitFor()
   await page.getByText('How the numbers add up').click()
-  await page.getByText(/All effects ·/).click()
+  await page.getByLabel('Result unit').selectOption('MB')
+  await snapshot('Calculation')
+  await button('Inspect all 49 effects').click()
+  await snapshot('All')
   assert.equal(await page.locator('main li').count(), 49)
   await checkLayout()
   for (const model of ['XGBoost', 'LSTM ensemble']) {
     await button('New prediction').click()
-    assert.equal(await page.getByRole('combobox', { name: 'Institution' }).inputValue(), '241')
-    await page.getByLabel('Model', { exact: true }).selectOption(model)
+    await page.getByText(/Institution 241/).first().waitFor()
+    await button(model).click()
     await run()
     await view()
     await page.getByText('Hidden', { exact: true }).waitFor()
     await page.getByLabel('Result unit').selectOption('MB')
+    await snapshot(model.split(' ')[0])
     await page.getByText(model === 'XGBoost' ? '31.643' : '12.595', { exact: true }).waitFor()
   }
+  await button('New prediction').click()
+  await button('Gap example').click()
+  await run()
+  await view()
+  await snapshot('Fallback')
   await button('Upload CSV').click()
+  await snapshot('Empty')
+  await button('Preview Template').click()
+  await page.getByRole('link', { name: 'Download Template' }).waitFor()
+  await key('Escape')
   await checkLayout()
   await button('Missing last value').click()
   await page.getByText('CSV validation error').waitFor()
-  await button('Missing weekly lag').click()
+  await snapshot('CsvError')
+  await button('All scenarios').click()
+  await page.getByRole('button', { name: /CSV · Missing weekly lag/ }).click()
   await page.getByText(/Missing weekly lag. Include/).waitFor()
+  await snapshot('Missing')
   assert.equal(await button('Run Inference').count(), 0)
   await button('Remove file').click()
   await button('Gap in history').click()
   await page.getByText('XGBoost Fallback', { exact: true }).waitFor()
+  await snapshot('Upload')
   await run()
   await view()
+  await snapshot('Sensitivity')
   await page.getByText(/What if traffic/).waitFor()
   assert.equal(await button('Reveal actual').count(), 0)
   await button('New prediction').click()
@@ -175,7 +234,45 @@ try {
   await focused(button('Run Again'))
   await button('View prediction result').click()
   await focused(page.locator('#prediction-result'))
-  assert.equal(attempts, 5)
+  assert.equal(attempts, 6)
+  await button('Historical Data').click()
+  await button('Error example').click()
+  await page.getByText(/Simulated failure/).waitFor()
+  await button('New prediction').click()
+  await page.route('**/inference/historical', route => route.abort())
+  await run()
+  await page.getByText(/Could not reach/).waitFor()
+  await snapshot('Offline')
+  await button('New prediction').click()
+  await page.route('**/inference/historical', async route => {
+    await new Promise(resolve => setTimeout(resolve, 400))
+    await route.fulfill({status:503})
+  })
+  await run()
+  await button('Cancel').click()
+  await page.getByText(/Inference cancelled/).waitFor()
+  if (frames.length) {
+    const order = ['Setup', 'Forecast', 'Observed', 'Calculation', 'All', 'XGBoost', 'LSTM', 'Upload', 'Sensitivity', 'Invalid', 'Fallback', 'Running', 'Empty', 'Validation', 'CsvError', 'Missing', 'Offline']
+    assert.deepEqual([...frames].sort(), [...order].sort())
+    writeFileSync('dist/audit/index.html', `<!doctype html><html lang="id"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>CESNET · Audit Playground</title>
+      <style>body{font:16px/1.5 system-ui;color:#f8f6f5;background:#100f10;margin:3vw auto;padding:0 4vw;max-width:1210px}
+      a{color:#ffae87;margin-right:1rem;display:inline-block;padding:8px 0}img{width:100%;display:block;border-radius:10px}
+      section{margin:3rem 0}h2{margin:0}p{color:#beb7b4}</style>
+      <h1>Prediction Playground · Tahap 3.1</h1>
+      <p>Tangkapan Chromium. Historical memakai respons uji, CSV memakai model lokal. Pilih ukuran untuk melihat tampilan penuh.</p>
+      <nav>${order.map(name => '<a href="#'+name+'">'+name+'</a>').join('')}</nav>
+      ${order.map(name => '<section id="'+name+'"><h2>'+name+'</h2>'+[1440,1280,768,390].map(width =>
+        '<a href="'+name+'-'+width+'.png">'+width+' px</a>').join('')+'<img loading="lazy" alt="'+name+'" src="'+name+'.png"></section>').join('')}</html>`)
+
+    const gallery = await browser.newPage({viewport:{width:1210,height:400}})
+    for (const name of frames) {
+      await gallery.setContent('<style>body{display:flex;align-items:start;gap:8px;margin:0;background:#ddd}img{width:100%}</style>' +
+        [1440,1280,768,390].map(width => '<div style="flex:none;width:' + width * .3 + 'px">' + width + ' · ' + name + '<br><img src="data:image/png;base64,' + readFileSync('dist/audit/' + name + '-' + width + '.png').toString('base64') + '"></div>').join(''))
+      await gallery.screenshot({ path: 'dist/audit/' + name + '.png', fullPage:true })
+    }
+  }
   await checkLayout()
   assert.deepEqual(errors, [])
 } finally {

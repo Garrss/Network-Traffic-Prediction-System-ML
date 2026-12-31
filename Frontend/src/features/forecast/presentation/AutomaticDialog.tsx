@@ -192,7 +192,7 @@ export function AutomaticDialog(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   return <>
-    <button className="button-primary" onClick={()=>{setOpen(true);dialog.current?.showModal()}}>Automatic prediction</button>
+    <button className="form-control cursor-pointer text-control" onClick={()=>{setOpen(true);dialog.current?.showModal()}}>Automatic prediction</button>
     <Dialog ref={dialog} onClose={()=>setOpen(false)} aria-labelledby="automatic-title"
       className="panel m-auto w-[min(58rem,95%)]">
       <div className="flex items-center justify-between gap-2">

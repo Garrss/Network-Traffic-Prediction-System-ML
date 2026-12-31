@@ -24,11 +24,12 @@ function inputValue(f: Factor, value: (bytes: number) => string) {
   return f.value.toLocaleString('en-GB', { maximumFractionDigits: 4 })
 }
 
-type Props = { unit?: string; effectValue?: (bytes: number) => string; result: Pick<Prediction, 'model' | 'bytes' | 'explanation' | 'sensitivity'>; value: (bytes: number) => string }
+type EffectView = 'forecast' | 'calculation' | 'all'
+type Props = { view?: EffectView; onView?: (view: EffectView) => void; unit?: string; effectValue?: (bytes: number) => string; result: Pick<Prediction, 'model' | 'bytes' | 'explanation' | 'sensitivity'>; value: (bytes: number) => string }
 
-export function ExplanationPanel({ result, value, unit, effectValue }: Props) {
+export function ExplanationPanel({ result, value, unit, effectValue, view, onView }: Props) {
   const e = result.explanation
-  if (effectValue && unit) return <Effects result={result} unit={unit} value={value} effectValue={effectValue} />
+  if (effectValue && unit && view && onView) return <Effects view={view} onView={onView} result={result} unit={unit} value={value} effectValue={effectValue} />
   if (!e?.factors.length) return null
   const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + value(Math.abs(n))
   const top = e.factors[0]!
@@ -81,7 +82,7 @@ export function ExplanationPanel({ result, value, unit, effectValue }: Props) {
 
 type Effect = { label: string; detail: string; amount: number }
 
-function Effects({ result, unit, value, effectValue }: Required<Props>) {
+function Effects({ result, unit, value, effectValue, view, onView }: Required<Props>) {
   const e = result.explanation
   const local = result.sensitivity
   const rows: Effect[] = local ? local.effects.map(row => ({
@@ -114,8 +115,17 @@ function Effects({ result, unit, value, effectValue }: Required<Props>) {
     ['Numerical remainder', e.numericalErrorBytes.toFixed(2) + ' bytes'],
     ['Forecast', value(result.bytes)],
   ]
+  if (view === 'calculation' && terms) return <section className="panel min-w-0 border border-main/10">
+    <h3 className="text-subtitle">How the numbers add up</h3>
+    <p className="my-3 text-support">Totals use unrounded values. The floor keeps the forecast at or above zero.</p>
+    <dl className="mb-4 divide-y divide-main/10">{terms.map(([label, number]) =>
+      <div className="flex flex-wrap justify-between gap-2 py-2" key={label}>
+        <dt className="text-support">{label}</dt><dd className="font-bold tabular-nums">{number}</dd>
+      </div>)}</dl>
+    <button className="form-control w-full cursor-pointer text-control" onClick={() => onView('all')}>Inspect all {bars.length} effects</button>
+  </section>
   return <section className="panel @container min-w-0 border border-main/10 wrap-anywhere">
-    <h3 className="text-[1.375rem] font-bold leading-tight">{local ? 'What if traffic had been different?' : 'Why this forecast?'}</h3>
+    <h3 className="text-[1.375rem] font-bold leading-tight">{view === 'all' ? 'All ' + bars.length + (local ? ' sensitivity tests' : ' weighted effects') : local ? 'What if traffic changed?' : 'Why this forecast?'}</h3>
     <p className="mt-3 text-support">{local
       ? 'CSV sensitivity · Each test replaces one observation with the daily mean. The changes are separate and cannot be added together.'
       : top.amount === 0 ? 'All weighted feature effects are zero.'
@@ -123,21 +133,12 @@ function Effects({ result, unit, value, effectValue }: Required<Props>) {
     <div className="mt-4 flex flex-wrap justify-between gap-1 text-caption text-support">
       <span>← Lower　/　Higher →</span><span>{local ? 'Change' : 'Effect'} · {unit}</span>
     </div>
-    <ul className="my-2">{bars.slice(0,5)}</ul>
-    {terms && <details className="group">
-      <summary className="form-control flex cursor-pointer items-center justify-center text-control group-open:border-highlight">How the numbers add up</summary>
-      <dl className="my-3 divide-y divide-main/10">{terms.map(([label, number]) => <div className="flex flex-wrap justify-between gap-2 py-2" key={label}>
-        <dt className="text-support">{label}</dt><dd className="font-bold tabular-nums">{number}</dd>
-      </div>)}</dl>
-      <p className="text-caption text-support">Totals use unrounded values. The floor keeps the forecast at or above zero.</p>
-      {bars.length > 5 && <details className="mt-2">
-      <summary className="min-h-touch cursor-pointer py-3 text-control text-highlight">All effects · {bars.length - 5} more</summary>
-        <ul>{bars.slice(5)}</ul>
-      </details>}
-    </details>}
-    {local && bars.length > 5 && <details>
-      <summary className="form-control flex cursor-pointer items-center justify-center text-control">All effects · {bars.length - 5} more</summary>
-      <ul>{bars.slice(5)}</ul>
-    </details>}
+    <ul className="my-2">{view === 'all' ? bars : bars.slice(0,5)}</ul>
+    {view === 'forecast' && (local || result.model === 'Fusion 50/50') &&
+      <button className="form-control w-full cursor-pointer text-control" onClick={() => onView(local ? 'all' : 'calculation')}>
+        {local ? 'Inspect all sensitivity tests' : 'How the numbers add up'}
+      </button>}
+    {view === 'forecast' && !local && result.model !== 'Fusion 50/50' &&
+      <button className="min-h-touch cursor-pointer text-control text-highlight" onClick={() => onView('calculation')}>How the numbers add up</button>}
   </section>
 }

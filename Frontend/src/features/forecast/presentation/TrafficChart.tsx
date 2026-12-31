@@ -1,27 +1,32 @@
 import { ChartTooltip } from '@/app/ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
-import { amount, convert, date, HOUR, time, type Point, type Unit } from '../application/replay'
+import { amount, convert, HOUR, time, type Point, type Unit } from '../application/replay'
 
 const series = [
   { key: 'observed', label: 'Observed', color: 'var(--color-main)' },
   { key: 'predicted', label: 'Forecast', color: 'var(--color-prediction)' },
-  { key: 'previous', label: 'Previous hour', color: 'var(--color-support)' },
+  { key: 'previous', label: 'Baseline', color: 'var(--color-support)' },
 ] as const
 
 interface Props {
-  institution: string
+  onNext?: () => void
+  onFilters: () => void
   points: Point[]
   unit: Unit
   onDetails: () => void
 }
 
-export function TrafficChart({ institution, points, unit, onDetails }: Props) {
+export function TrafficChart({ onNext, onFilters, points, unit, onDetails }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 900, height: 264 })
   const [hover, setHover] = useState<number>()
   const [cursor, setCursor] = useState(points.length - 1)
   const target = points.at(-1)!
-  const selected = hover === undefined ? undefined : points[hover]
+  const [pinned, setPinned] = useState(false)
+  const selected = pinned ? target : hover === undefined ? undefined : points[hover]
+  const revealed = target.observed !== undefined
+  const missing = points.find(p => p.predicted === undefined)
+  const dismiss = () => { setPinned(false); setHover(undefined) }
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
@@ -32,47 +37,33 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
 
   const max = Math.max(0.0001, ...points.flatMap(p =>
     series.map(s => convert(p[s.key] ?? 0, unit))))
-  const magnitude = 10 ** Math.floor(Math.log10(max / 4))
-  const step = [1, 2, 2.5, 5, 10].find(n => n * magnitude * 4 >= max)! * magnitude
+  const step = max * 1.07 / 4
   const left = width < 500 ? 46 : 58
   const gap = (width - left - 8) / 8.5
   const x = (i: number) => left + i * gap
   const bottom = height - 34
-  const tickY = (i: number) => bottom - (bottom - 34) * i / 4
+  const tickY = (i: number) => bottom - (bottom - 16) * i / 4
   const y = (bytes: number) => tickY(convert(bytes, unit) / step)
-  const mixed = points.some(p => p.predicted !== undefined && p.fallback !== target.fallback)
-  const modelLabel = mixed ? 'Forecast' : target.fallback ? 'XGBoost forecast' : 'Fusion forecast'
-
   return (
-    <section className="panel border border-main/10 pt-3 pb-1 md:px-5 desktop:pt-1" aria-labelledby="chart-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="mr-auto flex items-baseline gap-3">
-          <h2 id="chart-heading" className="text-subtitle">{unit === 'GB' ? 'Hourly traffic volume' : 'Average traffic rate'}</h2>
-          <span className="text-caption text-support">{unit}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-support md:gap-x-6 desktop:gap-x-12 @max-[53rem]:order-last @max-[53rem]:w-full">
-          {series.map(s => (
-            <span className="flex items-center gap-2" key={s.key}>
-              <span className="w-5 border-t-2 md:w-8" style={{ borderColor: s.color, borderStyle: s.key === 'previous' ? 'dashed' : 'solid' }} />
-              {s.key === 'predicted' ? modelLabel : s.label}
-            </span>
-          ))}
-        </div>
-        <a href={'#prediction-playground?institution=' + encodeURIComponent(institution) + '&target=' + target.ms}
-          className="button-secondary">
-          Open in Playground <span aria-hidden="true" className="text-lg">↗</span>
-        </a>
+    <section className="panel border border-main/10 md:px-5" aria-labelledby="chart-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="chart-heading" className="text-subtitle">{unit === 'GB' ? 'Hourly traffic' : 'Average throughput'}</h2>
+        <span className="text-caption text-support">{unit} / CEST</span>
       </div>
-      <div className="forecast-plot relative mt-1 desktop:max-h-[248px]" ref={container} onPointerLeave={() => setHover(undefined)}>
+      <div className="my-3 flex flex-wrap gap-x-3 gap-y-2 text-xs text-support md:gap-x-6 md:text-caption">
+        {series.map(s => <span className="flex items-center gap-1.5" key={s.key}>
+          <span className="w-4 border-t-2 md:w-7" style={{borderColor:s.color,borderStyle:s.key==='previous'?'dashed':'solid'}} />
+          {s.label}
+        </span>)}
+      </div>
+      <div className="forecast-plot relative md:h-[226px]" ref={container} onPointerLeave={() => setHover(undefined)}>
         <svg width="100%" height="100%" role="img" aria-label={`Hourly observations, predictions and previous-hour values in ${unit}. Target ${time(target.ms)} CEST.`}>
-          <rect x={x(8) - gap / 2} width={gap} height={height - 4} rx={6} fill="var(--color-prediction)" opacity=".10" />
-          <line x1={x(8) - gap / 2} x2={x(8) - gap / 2} y2={height - 4} stroke="var(--color-action)" />
-          <text x={x(8)} y={19} textAnchor="middle" className="fill-highlight text-xs font-bold">{gap >= 105 ? 'Forecast target' : gap > 45 ? 'Target' : 'F'}</text>
+          <rect x={x(8)-gap/2} y={10} width={gap} height={bottom-10} fill="var(--color-prediction)" opacity=".12" />
           {[0, 1, 2, 3, 4].map(i => (
             <g key={i}>
               <line x1={left} x2={width - 8} y1={tickY(i)} y2={tickY(i)} stroke="currentColor" opacity=".12" />
               <text x={left - 8} y={tickY(i) + 4} textAnchor="end" className="fill-support text-xs">
-                {Number((step * i).toPrecision(4))}
+                {(step * i).toFixed(step < .001 ? 4 : 3)}
               </text>
             </g>
           ))}
@@ -87,11 +78,11 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
             }).join(' ')
             return (
               <g key={s.key} fill={s.color}>
-                <path d={path} fill="none" stroke={s.color} strokeWidth={2} strokeDasharray={s.key === 'previous' ? '4 4' : undefined} />
+                <path d={path} fill="none" stroke={s.color} strokeWidth={s.key === 'previous' ? 1.4 : 2.5} strokeDasharray={s.key === 'previous' ? '4 4' : undefined} />
                 {points.map((point, i) => {
                   const value = point[s.key]
-                  return value === undefined ? null : (
-                    <circle key={i} cx={x(i)} cy={y(value)} r={i === hover ? 5 : 3.5} stroke="var(--color-panel)" />
+                  return value === undefined || s.key === 'previous' ? null : (
+                    <circle key={i} cx={x(i)} cy={y(value)} r={i === 8 && s.key === (revealed ? 'observed' : 'predicted') ? 6 : i === hover ? 5 : 3.5} stroke="var(--color-panel)" />
                   )
                 })}
               </g>
@@ -99,7 +90,7 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
           })}
           {points.map((point, i) => (
             <g key={i}>
-              {i % (gap < 25 ? 4 : gap < 40 ? 2 : 1) === 0 && (
+              {i % (gap < 21 ? 4 : gap < 40 ? 2 : 1) === 0 && (
                 <text x={i === 8 && gap < 40 ? width - 2 : x(i)} y={height - 11} textAnchor={i === 8 && gap < 40 ? 'end' : 'middle'}
                   className={i === 8 ? 'fill-highlight text-xs font-bold' : 'fill-support text-xs'}>{time(point.ms)}</text>
               )}
@@ -109,15 +100,18 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
         <div role="group" aria-label="Hourly values. Use left and right arrows to inspect hours.">
           {points.map((point, i) => (
             <button key={i} type="button" tabIndex={cursor === i ? 0 : -1}
-              className="absolute top-0 h-full rounded-control focus-visible:-outline-offset-2 last:cursor-pointer"
-              style={{ left: x(i) - gap / 2, width: gap }}
-              aria-label={time(point.ms) + (i === points.length - 1 ? ' forecast details' : ' hourly values')}
+              className="absolute top-0 h-full rounded-control focus-visible:-outline-offset-2 cursor-pointer"
+              style={{ left: Math.max(0,x(i)-gap/2), width: Math.min(gap,x(i)+gap/2) }}
+              aria-label={time(point.ms) + (i === points.length - 1 && !revealed ? ' forecast details' : ' hourly values')}
               aria-describedby={hover === i ? 'traffic-tip' : undefined}
-              aria-haspopup={i === points.length - 1 ? 'dialog' : undefined}
-              onPointerEnter={() => setHover(i)}
-              onFocus={() => { setCursor(i); setHover(i) }}
+              data-forecast-target={i === 8 || undefined}
+              onPointerEnter={() => { if (!pinned) setHover(i) }}
+              onFocus={() => { setPinned(false); setCursor(i); setHover(i) }}
               onBlur={() => setHover(undefined)}
-              onClick={() => i === points.length - 1 ? onDetails() : setHover(i)}
+              onClick={() => {
+                if (i === 8 && !revealed) onDetails()
+                else { setPinned(false); setHover(i) }
+              }}
               onKeyDown={event => {
                 const last = points.length - 1
                 const next = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(last, i + 1), Home: 0, End: last }
@@ -130,24 +124,31 @@ export function TrafficChart({ institution, points, unit, onDetails }: Props) {
           ))}
         </div>
         {selected && (
-          <ChartTooltip id="traffic-tip" onDismiss={() => setHover(undefined)} className="top-7"
-            style={hover! > 4 ? { left: '5%' } : { right: '5%' }}>
-            <strong>{date(selected.ms)} · {time(selected.ms)} CEST</strong>
-            {series.map(s => {
-              const value = selected[s.key]
-              return <div key={s.key} className="mt-1 flex justify-between gap-3 text-support">
-                {s.key === 'predicted' ? selected.fallback ? 'XGBoost' : 'Fusion' : s.label}
-                <span className="text-main">{value === undefined ? '—' : amount(value, unit) + ' ' + unit}</span>
+          <ChartTooltip id="traffic-tip" onDismiss={dismiss} className="top-1 w-56 border-highlight/70"
+            style={pinned || hover! <= 4 ? { right: '5%' } : { left: '5%' }}>
+            <strong className="text-highlight">{time(selected.ms)} CEST / {selected.predicted === undefined ? 'Missing' : selected.fallback ? 'XGBoost' : 'Fusion'}</strong>
+            {(['predicted','previous','observed'] as const).map(key => {
+              const value = selected[key]
+              return <div key={key} className="mt-1 flex justify-between gap-3 text-support">
+                {{predicted:'Forecast', previous:'Baseline', observed:'Actual'}[key]}
+                <span className="text-main">{value !== undefined ? amount(value,unit)+' '+unit : selected === target ? 'Hidden' : '—'}</span>
               </div>
             })}
           </ChartTooltip>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 text-caption text-support">
-        <p>History ends at {time(target.ms)} CEST. Actual hidden until {time(target.ms + HOUR)}. Press F for forecast details.</p>
-        <button className="min-h-touch cursor-pointer font-bold text-highlight hover:underline" aria-haspopup="dialog" aria-keyshortcuts="F" onClick={onDetails}>
-          {time(target.ms + HOUR)} · View results →
-        </button>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-caption text-support">
+        <p>{missing ? time(missing.ms)+' missing · Line interrupted' :
+          (revealed ? 'Observed at ' : 'Actual hidden until ') + time(target.ms+HOUR)+' CEST'}</p>
+        <div className="grid w-full grid-cols-2 gap-2 @min-[36rem]:flex @min-[36rem]:w-auto">
+          <button className="form-control order-last cursor-pointer px-2 text-control @min-[36rem]:order-first"
+            aria-pressed={pinned} onClick={() => pinned ? dismiss() : setPinned(true)}>
+            {pinned ? 'Hide tooltip' : 'Inspect target'}
+          </button>
+          {revealed ? <button className="form-control cursor-pointer text-control" onClick={onNext ?? onFilters}>
+            {onNext ? 'Next target' : 'Edit filters'}
+          </button> : <button data-details className="form-control cursor-pointer text-control" aria-keyshortcuts="F" onClick={onDetails}>Details</button>}
+        </div>
       </div>
     </section>
   )

@@ -1,206 +1,172 @@
-import { Dialog } from '@/app/Dialog'
-import { AutomaticDialog } from './AutomaticDialog'
-import { Remote, useRemote } from '@/app/Remote'
-import { forecastsFor, loadCatalogue, type Catalogue } from '../infrastructure/replayRepository'
-import { MetricRow } from '@/app/MetricRow'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { amount, date, HOUR, indexForecasts, interval, replayWindow, time, timeZone, type Point, type Unit } from '../application/replay'
+import { createPortal } from 'react-dom'
+import { Icon } from '@/app/Icon'
+import { useRemote } from '@/app/Remote'
+import { forecastsFor, loadCatalogue, savedCatalogue, savedForecasts, type Catalogue } from '../infrastructure/replayRepository'
+import { amount, date, HOUR, indexForecasts, interval, replayWindow, time, timeZone, type Unit } from '../application/replay'
+import type { HourlyForecast } from '../domain/forecast'
+import { AutomaticDialog } from './AutomaticDialog'
 import { TrafficChart } from './TrafficChart'
+import { Details, History, Metric, ReplayFilters, ReplayStatus, type Selection } from './ReplayPanels'
 
-const initial = Date.parse('2024-07-10T14:00:00+02:00')
-const fallback = Date.parse('2024-06-03T14:00:00+02:00')
+const initial = Date.parse('2024-07-10T12:00:00Z')
+const utc = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+type Header = { header: HTMLDivElement | null }
 
-export function ForecastPage() {
-  return <Remote load={loadCatalogue} label="forecast catalogue">{info => <Replay info={info} />}</Remote>
+export function ForecastPage({ header }: Header) {
+  const [saved, setSaved] = useState(false)
+  const { data, retry } = useRemote(saved ? savedCatalogue : loadCatalogue, 'forecast catalogue')
+  if (!data) return <ReplayStatus retry={retry} onAlternative={() => setSaved(!saved)}
+    alternative={saved ? 'Connect to service' : 'Open saved replay'} />
+  return <Replay header={header} info={data} saved={saved} reconnect={() => setSaved(false)} />
 }
 
-function Replay({ info }: { info: Catalogue }) {
-  const institutions = useMemo(() => info.institutions.map(String).reverse(), [info])
-  const days = useMemo(() => {
-    const result = new Map<string, Set<number>>()
-    for (const hour of info.hours) {
-      const ms = Date.parse(hour)
-      const key = date(ms)
-      if (!result.has(key)) result.set(key, new Set())
-      result.get(key)!.add(ms)
-    }
-    return result
-  }, [info])
-  const defaultId = institutions.includes('241') ? '241' : institutions[0]!
-  const defaultTarget = days.get(date(initial))?.has(initial) ? initial : Date.parse(info.hours[0]!)
-  const [id, setId] = useState(defaultId)
-  const [target, setTarget] = useState(defaultTarget)
-  const load = useMemo(() => forecastsFor(id), [id])
-  const { data, status } = useRemote(load, 'forecasts')
+function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; saved: boolean; reconnect: () => void }) {
+  const institutions = useMemo(() => info.institutions.map(String), [info])
+  const hours = useMemo(() => info.hours.map(Date.parse).sort((a,b) => a-b), [info])
+  const defaults = {
+    id: institutions.includes('241') ? '241' : institutions[0]!,
+    target: hours.includes(initial) ? initial : hours[0]!,
+  }
+  const [selection, setSelection] = useState<Selection>(defaults)
+  const { id, target, example } = selection
   const [unit, setUnit] = useState<Unit>('GB')
-  const details = useRef<HTMLDialogElement>(null)
-  const series = useMemo(() => indexForecasts(data ?? []).institutions.get(id) ?? new Map(), [data, id])
+  const [filters, setFilters] = useState(false)
+  const [details, setDetails] = useState(false)
+  const [revealed, setRevealed] = useState(false)
+  const [previous, setPrevious] = useState<number>()
+  const filterButton = useRef<HTMLButtonElement>(null)
+  const opener = useRef('[data-details]')
+  const load = useMemo(() => saved ? savedForecasts(id) : forecastsFor(id), [id, saved])
+  const { data, retry } = useRemote(load, 'forecasts')
+  const series = useMemo(() => indexForecasts(data ?? []).institutions.get(id) ?? new Map<number, HourlyForecast>(), [data, id])
   const current = series.get(target)
-  const points = replayWindow(series, target)
-  const day = date(target)
-  const model = current?.lstmBytes === null ? 'XGBoost' : 'Fusion'
-  const value = (bytes: number) => amount(bytes, unit) + ' ' + unit
-  const example = model === 'Fusion' ? ['8', fallback] as const : ['241', initial] as const
+  const points = replayWindow(series, target, revealed)
+  if (example === 'gap') {
+    const gap = points[3]!
+    points[3] = { ...gap, predicted: undefined, previous: undefined, observed: undefined }
+  }
+  const model = current?.lstmBytes === null ? 'XGBoost Fallback' : 'Fusion 50/50'
+  const last = hours.at(-1)!
+  const next = target + HOUR
+  const playground = '#prediction-playground?institution=' + encodeURIComponent(id) + '&target=' + target
+  const failed = example === 'error' || !!retry
+  const available = !!current && !failed
+
+  function choose(nextSelection: Selection, from?: number) {
+    setSelection(nextSelection)
+    setPrevious(from)
+    setRevealed(false)
+    setFilters(false)
+    setDetails(false)
+    window.scrollTo(0, 0)
+    filterButton.current?.focus({ preventScroll: true })
+  }
+
+  function toggleFilters() {
+    setDetails(false)
+    setFilters(!filters)
+    filterButton.current?.focus()
+    window.scrollTo(0, 0)
+  }
+
+  function showDetails() {
+    opener.current = document.activeElement?.matches('[data-forecast-target]') ? '[data-forecast-target]' : '[data-details]'
+    setDetails(true)
+  }
+
+  function closeDetails() {
+    setDetails(false)
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(opener.current)?.focus()
+    })
+  }
 
   useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'f') return
-      if (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable],dialog')) return
-      if (details.current && !document.querySelector('dialog[open]')) details.current.showModal()
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat
+        || document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') {
+        if (details) closeDetails()
+        else if (filters) { setFilters(false); filterButton.current?.focus() }
+      }
+      if (event.key.toLowerCase() !== 'f' || filters || details || !available || revealed) return
+      if (event.target instanceof Element && event.target.closest('input,select,textarea,[contenteditable]')) return
+      showDetails()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [])
+  }, [filters, details, available, revealed])
 
-  function reset() {
-    setId(defaultId)
-    setTarget(defaultTarget)
-    setUnit('GB')
+  const advance = () => {
+    setRevealed(!revealed)
+    window.scrollTo(0, 0)
   }
-
-  return (
-    <>
-      <section className="panel flex flex-wrap items-end border border-main/10 gap-3 py-2 desktop:py-3" aria-label="Forecast filters">
-        <label className="grid w-full gap-1 text-caption text-support sm:w-52">Institution
-          <select className="form-control" value={id} onChange={e => setId(e.target.value)}>
-            {institutions.map(key =>
-              <option value={key} key={key}>Institution {key}</option>)}
-          </select>
-        </label>
-        <fieldset className="min-w-0 max-sm:w-full">
-          <legend className="mb-1 text-caption text-support">Replay window</legend>
-          <div className="flex max-[360px]:flex-col max-[360px]:gap-2">
-            <select aria-label="Replay date" className="form-control min-w-0 flex-1 min-[360px]:rounded-r-none" value={day}
-              onChange={e => {
-                const options = [...days.get(e.target.value)!]
-                setTarget(options.find(ms => time(ms) === time(target)) ?? options[0]!)
-              }}>
-              {[...days.keys()].map(d => <option key={d}>{d}</option>)}
-            </select>
-            <select aria-label="Replay window" value={target} className="form-control min-w-0 flex-1 min-[360px]:rounded-l-none min-[360px]:border-l-0"
-              onChange={e => setTarget(Number(e.target.value))}>
-              {[...days.get(day)!].map(ms => (
-                <option key={ms} value={ms}>{time(ms - 8 * HOUR)}–{time(ms)}</option>
-              ))}
-            </select>
-          </div>
-        </fieldset>
-        <label className="grid gap-1 text-caption text-support sm:w-32">Display unit
-          <select className="form-control" value={unit} onChange={e => setUnit(e.target.value as Unit)}>
-            <option value="GB">GB / hour</option><option>Mbps</option>
-          </select>
-        </label>
-        <AutomaticDialog id={id} target={target} last={Date.parse(info.hours.at(-1)!)} />
-        <div className="my-auto ml-auto text-right text-caption text-support">
-          Time zone<br />{timeZone} · CEST
+  return <>
+    {header && createPortal(<button ref={filterButton} aria-expanded={filters} aria-controls="forecast-content"
+      className="form-control min-w-20 cursor-pointer text-control md:min-w-24" onClick={toggleFilters}>
+      {filters ? 'Close' : 'Filters'}
+    </button>, header)}
+    <div id="forecast-content" className="forecast grid min-w-0 grid-cols-1 gap-4 desktop:[&_.panel]:py-3">
+      {saved && <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-highlight">
+        Saved replay · Local dataset
+        <button className="cursor-pointer underline" onClick={reconnect}>Reconnect to service</button>
+      </div>}
+      <section aria-label="Replay settings" className="panel flex flex-wrap items-center justify-between gap-2 border border-main/10 md:py-3">
+        <div>
+          <strong className="text-base">Institution {id}　/　{date(target)}</strong>
+          <p className="mt-1 text-caption text-support">{time(target - 8*HOUR)}–{time(target)} CEST　·　{timeZone}</p>
+        </div>
+        <div role="group" aria-label="Display unit" className="flex gap-2">
+          {(['GB','Mbps'] as const).map(u => <button key={u} aria-pressed={u === unit} onClick={() => setUnit(u)}
+            className="form-control min-w-[4.5rem] cursor-pointer text-control aria-pressed:border-action aria-pressed:bg-selected aria-pressed:text-highlight">
+            {u === 'GB' ? 'GB / hour' : u}
+          </button>)}
         </div>
       </section>
-      {status ? status : !current ? (
-        <section role="status" className="panel">
-          <h2 className="text-subtitle">No data</h2>
-          <p className="my-3 text-support">No prediction for Institution {id} on {day} at {time(target)} CEST. Select another replay window.</p>
-          <button className="button-primary" onClick={reset}>Reset filters</button>
-        </section>
-      ) : (
-        <>
-          <section aria-label="Active model" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-card border border-highlight/20 bg-panel px-4 py-1.5 text-support">
-            <span className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-prediction" />Active model</span>
-            <strong className="text-subtitle text-highlight">{model === 'Fusion' ? 'Fusion 50/50' : 'XGBoost Fallback'}</strong>
-            <strong className="border-main/20 text-main sm:border-l sm:pl-5">{model === 'Fusion' ? '24/24 hours available' : 'Incomplete 24-hour history'}</strong>
-            <span className="lg:ml-auto desktop:mr-10">Target {interval(target)} · 1h ahead</span>
-            {institutions.includes(example[0]) && days.get(date(example[1]))?.has(example[1]) && (
-              <button className="button-secondary desktop:min-w-60"
-                onClick={() => { setId(example[0]); setTarget(example[1]) }}>
-                {model === 'Fusion' ? 'Fallback · Inst. 8, 3 Jun' : 'Fusion · Inst. 241, 10 Jul'}
-              </button>
-            )}
+      {filters ? <ReplayFilters selection={selection} institutions={institutions} hours={hours} choose={choose} />
+        : failed ? <ReplayStatus retry={() => { if (retry) retry(); choose({id,target}) }} onAlternative={toggleFilters} />
+        : !data ? <ReplayStatus />
+        : !current ? <ReplayStatus missing={target} retry={() => { setUnit('GB'); choose(defaults) }} onAlternative={toggleFilters} />
+        : details ? <Details row={current} target={target} unit={unit} model={model} onClose={closeDetails} playground={playground} />
+        : <>
+          <section aria-label="Forecast target" aria-live="polite"
+            className="relative grid items-center gap-3 overflow-hidden rounded-panel border border-highlight/30 bg-selected p-5 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-prediction @min-[39rem]:grid-cols-[1.2fr_1fr_auto]">
+            <span className="absolute top-3 right-4 text-highlight"><Icon name="traffic-forecast" /></span>
+            <div>
+              <p className="text-caption font-bold uppercase tracking-wide text-highlight">{revealed ? 'Observed outcome · Final' : 'Forecast target'}</p>
+              <h2 className="my-2 text-display tabular-nums @min-[39rem]:text-[clamp(1.25rem,2.6cqw,2rem)]">{interval(target)}</h2>
+              <p className="text-caption text-support">{utc(target)}–{utc(next)} UTC　·　1h ahead</p>
+            </div>
+            <div>
+              <strong className="text-subtitle text-highlight">{model}</strong>
+              <p className="mt-1 text-support">{example === 'gap' ? 'Example · Missing hour' : current.lstmBytes === null ? 'Incomplete 24h history' : '24/24 hours available'}</p>
+            </div>
+            <button className="button-primary justify-self-start px-6 @min-[39rem]:mt-4" onClick={advance}>
+              {revealed ? 'Restart replay' : 'Advance 1 hour'}
+            </button>
           </section>
-          <section aria-label="Forecast metrics" className="grid gap-[var(--panel-gap)] min-[360px]:grid-cols-2 sm:grid-cols-3">
-            <Metric label="Last observed" number={value(current.previousBytes)} note={interval(target - HOUR)} />
-            <Metric primary label={model + ' forecast'} number={value(current.predictedBytes)}
-              note={(current.predictedBytes > current.previousBytes ? '+' : '') + value(current.predictedBytes - current.previousBytes) + ' vs. previous hour'} />
-            <Metric label="Previous-hour baseline" number={value(current.previousBytes)} note={interval(target)} />
+          <section aria-label="Forecast metrics" className="grid grid-cols-2 gap-3 @min-[36rem]:grid-cols-3">
+            <Metric primary label="Forecast" unit={unit} bytes={current.predictedBytes}
+              note={(current.predictedBytes > current.previousBytes ? '+' : '') + amount(current.predictedBytes-current.previousBytes,unit) + ' vs prior hour'} />
+            <Metric label={revealed ? 'Observed' : 'Last observed'} unit={unit} bytes={revealed ? current.observedBytes : current.previousBytes}
+              note={time(revealed ? target : target-HOUR) + '–' + time(revealed ? next : target)} />
+            <Metric label={revealed ? 'Absolute error' : 'Baseline'} unit={unit}
+              bytes={revealed ? Math.abs(current.predictedBytes-current.observedBytes) : current.previousBytes}
+              note={revealed ? 'Forecast vs actual' : 'Previous hour'} />
           </section>
-          <TrafficChart key={id + target} institution={id} points={points} unit={unit} onDetails={() => details.current?.showModal()} />
-          <History points={points} id={id} day={day} unit={unit} model={model} />
-          <footer className="flex flex-wrap justify-between gap-2 text-caption text-support">
-            <span>{current.lstmBytes === null ? 'XGBoost only. The LSTM ensemble needs 24 consecutive hourly observations.'
-              : '50% LSTM ensemble (' + value(current.lstmBytes) + ') + 50% XGBoost (' + value(current.xgbBytes) + ')'}</span>
-            <span className="text-caption">CESNET-TimeSeries24</span>
-          </footer>
-          <Dialog ref={details} aria-labelledby="forecast-title" className="panel m-auto w-[min(28rem,92%)]">
-            <h2 id="forecast-title" className="text-subtitle">Forecast details</h2>
-            <p className="my-3 text-support">Institution {id} · {day} · {interval(target)}</p>
-            <p className="text-metric text-highlight">{value(current.predictedBytes)}</p>
-            <p className="mt-3">{current.lstmBytes === null ? 'XGBoost Fallback' : 'Fusion 50/50'}</p>
-            <p>LSTM ensemble · {current.lstmBytes === null ? 'Unavailable' : value(current.lstmBytes)}</p>
-            <p>XGBoost · {value(current.xgbBytes)}</p>
-            <p>GRU ensemble (comparison only) · {current.gruBytes == null ? 'Unavailable' : value(current.gruBytes)}</p>
-            <p className="mt-3 text-support">Actual hidden until {time(target + HOUR)} CEST.</p>
-            <form method="dialog" className="mt-4 text-right"><button className="button-primary">Close</button></form>
-          </Dialog>
-        </>
-      )}
-    </>
-  )
-}
-
-function Metric({ label, number, note, primary }: { label: string; number: string; note: string; primary?: boolean }) {
-  return (
-    <div data-primary={primary} className={`metric-card py-[var(--panel-gap)] ${primary ? 'min-[360px]:max-sm:order-first min-[360px]:max-sm:col-span-2' : ''}`}>
-      <h2 className={`text-control ${primary ? 'text-highlight' : 'text-support min-[360px]:max-sm:min-h-[2lh]'}`}>{label}</h2>
-      <p className="my-1 text-metric tabular-nums">{number}</p>
-      <p className="text-caption text-support">{note}</p>
-    </div>
-  )
-}
-
-interface HistoryProps {
-  points: Point[]
-  id: string
-  day: string
-  unit: Unit
-  model: string
-}
-
-function History({ points, id, day, unit, model }: HistoryProps) {
-  const recent = points.slice(-3).reverse()
-  const forecastLabel = recent.some(p => p.fallback !== recent[0]?.fallback) ? 'Forecast' : model
-  const format = (n?: number) => n === undefined ? '—' : amount(n, unit)
-  return (
-    <section className="panel min-w-0 border border-main/10 py-2 md:px-5" aria-labelledby="history-heading">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
-        <h2 id="history-heading" className="text-subtitle">Recent target hours</h2>
-        <span className="text-caption text-support">Institution {id} / {day} / {unit}</span>
-      </div>
-      <div className="@container" role="region" aria-label="Recent forecasts">
-        <div className="grid gap-2 @min-[37rem]:hidden">
-          {recent.map((p, i) => (
-            <MetricRow key={p.ms} primary={i === 0}
-              title={(date(p.ms) !== day ? date(p.ms) + ' ' : '') + time(p.ms) + ' CEST'}
-              status={i === 0 ? 'Forecast target' : p.observed === undefined ? 'No data' : 'Observed'}
-              fields={[['Observed', format(p.observed)], [forecastLabel, format(p.predicted)], ['Previous hour', format(p.previous)]]} />
-          ))}
+          <TrafficChart key={id + ':' + target + ':' + revealed + ':' + example} points={points} unit={unit} onDetails={showDetails}
+            onNext={next <= last ? () => choose({id,target:next},target) : undefined} onFilters={toggleFilters} />
+          {previous !== undefined && <button className="form-control cursor-pointer justify-self-start text-control" onClick={() => choose({id,target:previous})}>Previous hour</button>}
+          <History points={points} unit={unit} />
+        </>}
+      <footer className="flex flex-wrap items-center justify-between gap-3 text-caption text-support">
+        <span>CESNET-TimeSeries24　/　Historical replay</span>
+        <div className="flex flex-wrap items-center gap-3">
+          {available && <a className="inline-flex min-h-touch items-center text-control text-highlight hover:underline" href={playground}>Open in Playground</a>}
+          {!saved && <AutomaticDialog id={id} target={target} last={last} />}
         </div>
-        <table className="hidden w-full @min-[37rem]:table text-left @min-[58rem]:table-fixed">
-          <colgroup><col className="@min-[58rem]:w-[25%]" /><col /><col /><col /><col className="@min-[58rem]:w-[18%]" /></colgroup>
-          <thead className="text-caption text-support">
-            <tr>{['Target hour', 'Observed', forecastLabel, 'Previous hour', 'Status']
-              .map(name => <th key={name} className="py-1 font-normal">{name}</th>)}</tr>
-          </thead>
-          <tbody>
-            {recent.map((p, i) => (
-              <tr key={p.ms} className="border-t border-main/10 first:bg-selected/50">
-                <th className="py-1">{date(p.ms) !== day && date(p.ms) + ' '}{time(p.ms)} CEST</th>
-                <td className="font-mono">{format(p.observed)}</td>
-                <td className="font-mono text-highlight">{format(p.predicted)}</td>
-                <td className="font-mono">{format(p.previous)}</td>
-                <td className={i === 0 ? 'font-bold text-highlight' : ''}>{i === 0 ? 'Forecast target' : p.observed === undefined ? 'No data' : 'Observed'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
+      </footer>
+    </div>
+  </>
 }

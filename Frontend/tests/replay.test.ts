@@ -41,3 +41,20 @@ test('fallback memakai XGBoost dan dua jam kosong tidak dianggap nol', () => {
     assert.equal(point.observed, undefined)
   }
 })
+
+test('advance reveals only the selected hour and restart hides it again', () => {
+  const data = institutions.get('241')!
+  const outcome = replayWindow(data, target, true)
+  assert.equal(outcome.at(-1)?.ms, target)
+  assert.equal(outcome.at(-1)?.observed, data.get(target)?.observedBytes)
+  assert.equal(replayWindow(data, target).at(-1)?.observed, undefined)
+  assert.equal(replayWindow(data, target + HOUR).at(-1)?.observed, undefined)
+})
+
+test('very small observations stay distinct from zero and missing hours', () => {
+  assert.equal(amount(7810, 'GB'), '<0.0001')
+  assert.equal(amount(0, 'Mbps'), '0.0000')
+  const data = institutions.get('8')!
+  const missing = Date.parse('2024-06-03T00:00Z')
+  assert.equal(replayWindow(data, missing, true).at(-1)?.observed, undefined)
+})

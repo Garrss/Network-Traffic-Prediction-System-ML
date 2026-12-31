@@ -23,13 +23,14 @@ export function App() {
   const page = resolvePage(hash)
   const [population, setPopulation] = useState<Population>('shared')
   const [mode, setMode] = useState<Mode>(0.05)
+  const [forecastSlot, setForecastSlot] = useState<HTMLDivElement | null>(null)
   const simulation = page.id === 'bandwidth-simulation'
   return (
-    <DashboardLayout page={page} headerAction={simulation && mode !== 'matched' &&
+    <DashboardLayout page={page} headerAction={page.id === 'traffic-forecast' ? <div ref={setForecastSlot} /> : simulation && mode !== 'matched' &&
       <PopulationSelector value={population} onChange={setPopulation} />}>
       <PageBoundary key={hash} title={page.title}>
         {page.id === 'traffic-forecast' ? (
-          <ForecastPage />
+          <ForecastPage header={forecastSlot} />
         ) : page.id === 'model-evaluation' ? (
           <Remote load={loadEvaluation} label="evaluation">{report => <EvaluationPage report={report} />}</Remote>
         ) : simulation ? (

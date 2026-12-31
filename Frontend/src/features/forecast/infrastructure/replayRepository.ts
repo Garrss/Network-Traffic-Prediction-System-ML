@@ -33,3 +33,18 @@ export function forecastsFor(id: string) {
     },
   })()
 }
+
+export async function savedCatalogue() {
+  const { default: rows } = await import('./replay.json')
+  return {
+    institutions: [...new Set(rows.map(row => Number(row.institutionId)))],
+    hours: [...new Set(rows.map(row => row.hourStart))].sort(),
+  }
+}
+
+export function savedForecasts(id: string) {
+  return async (): Promise<HourlyForecast[]> => {
+    const { default: rows } = await import('./replay.json')
+    return rows.filter(row => row.institutionId === id)
+  }
+}

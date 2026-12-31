@@ -101,27 +101,25 @@ export function DashboardLayout({ page, children, headerAction }: LayoutProps) {
           <p className="mt-1 text-support">Hourly institution aggregates</p>
         </div>
       </aside>
-      <main id="main-content" tabIndex={-1} className="dashboard-content flex min-w-0 flex-1 flex-col">
+      <main id="main-content" tabIndex={-1} className="dashboard-content group/dashboard flex min-w-0 flex-1 flex-col">
         <header>
           <div className="mb-[var(--header-gap)] flex flex-wrap max-md:hidden items-center justify-between gap-2 text-caption text-support">
-            <span>Traffic Lab &nbsp;/&nbsp; {page.title}</span>
+            <span>Traffic Lab &nbsp;/&nbsp; {page.id === 'traffic-forecast' ? 'Historical replay' : page.title}</span>
             {page.id === 'bandwidth-simulation' && <span className="font-bold text-highlight">Historical simulation</span>}
             {page.id === 'model-evaluation' && <span className="font-bold text-highlight">Held-out test</span>}
-            {(page.id === 'traffic-forecast' || page.id === 'prediction-playground') && (
-              <span className="rounded-control bg-selected px-3 py-1 text-highlight">{page.id === 'prediction-playground' ? '1-hour forecast' : 'Historical replay'}</span>
-            )}
+            {page.id === 'prediction-playground' && <span className="text-control text-highlight">
+              <span className="group-has-[[data-source=csv]]/dashboard:hidden">Historical replay</span>
+              <span className="hidden group-has-[[data-source=csv]]/dashboard:inline">Local CSV</span>
+            </span>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 ref={title} tabIndex={-1} className="text-display tracking-tight">{page.title}</h1>
             {page.id === 'bandwidth-simulation' && <p className="w-full text-caption text-highlight md:hidden">Historical simulation · 3 Jun – 14 Jul 2024</p>}
             {headerAction}
           </div>
-          <p className={page.id === 'prediction-playground' ? 'sr-only' : 'mt-1 text-support max-md:sr-only desktop:mt-2'}>{page.description}</p>
+          <p className={page.id === 'prediction-playground' || page.id === 'traffic-forecast' ? 'sr-only' : 'mt-1 text-support max-md:sr-only desktop:mt-2'}>{page.description}</p>
         </header>
         {children}
-        {page.id === 'prediction-playground' && (
-          <footer className="mt-auto text-right text-caption text-support">CESNET-TimeSeries24</footer>
-        )}
       </main>
     </div>
   )

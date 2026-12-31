@@ -24,10 +24,12 @@ export function useRemote<T>(load: Loader<T>, label: string) {
   if (result?.load !== load || result.attempt !== attempt) {
     return { status: <LoadingPanel label={`Loading ${label}…`} /> }
   }
+  const retry = () => setAttempt(n => n + 1)
   if (result.data === undefined) return {
+    retry,
     status: <section role="alert" className="panel flex flex-wrap items-center justify-between gap-3">
       Could not load {label}.
-      <button className="button-primary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+      <button className="button-primary" onClick={retry}>Retry</button>
     </section>,
   }
   return { data: result.data }
