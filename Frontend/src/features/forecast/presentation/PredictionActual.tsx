@@ -1,3 +1,4 @@
+import {sessionModel,sessionSource} from '../../automation/application/context'
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/app/DashboardLayout'
 import { Dialog } from '@/app/Dialog'
@@ -40,9 +41,9 @@ function TrafficLines({points,total}: {points:Evaluation['points'];total:number}
         {p.actual!==undefined && <span data-observation={p.time} title={stamp(p.time)+' · Actual '+value(p.actual)} style={{top:y(p.actual)+'%'}} className="absolute size-1.5 bg-white -translate-1/2"/>}
       </div>)}
       {ticks.map((t,i)=><div key={t} className="absolute top-full mt-2" style={{left:x(t)+'%'}}>
-        {i===total-1 && i%Math.ceil(total/8)!==0 && <span className="absolute -translate-x-1/2">{clock(t).slice(0,2)}</span>}
-        {i%Math.ceil(total/8)===0 && <span className={'absolute -translate-x-1/2 '+(i%Math.ceil(total/4)?'max-sm:hidden':'')}>{clock(t).slice(0,2)}</span>}
-        {(!i || clock(t)==='00:00') && <span className={'absolute top-4 whitespace-nowrap '+(i?' -translate-x-1/2':'')}>{day(t)}</span>}
+        <span className={'absolute '+(i===total-1 && i?'right-0':i?'-translate-x-1/2':'')+
+          (i===total-1?'':i%Math.ceil(total/8)?' hidden':i%Math.ceil(total/4)?' max-sm:hidden':'')}>{clock(t).slice(0,2)}</span>
+        {(!i || clock(t)==='00:00') && <span className={'absolute top-4 whitespace-nowrap '+(i && i>=total-1?'right-0':i?' -translate-x-1/2':'')}>{day(t)}</span>}
       </div>)}
     </div>
   </section>
@@ -61,7 +62,7 @@ export function PredictionActual({session,back,explain,reservation}: {
   const latest=points.at(-1)!
   const last=points.filter(p=>!p.pending).at(-1)
   const running=status==='running'
-  const model=source.xgbOnly?'XGBoost':'Fusion 50/50'
+  const model=sessionModel(session,session.history[points.length-1])
   const waiting=latest.pending ? stamp(latest.time+HOUR)+' UTC' : undefined
   const previous=cutoff>points[0]!.time
   const advance=review!==undefined || running || status==='paused'
@@ -100,7 +101,7 @@ export function PredictionActual({session,back,explain,reservation}: {
   const showDetails=()=>{pause();details.current?.showModal()}
   return <div className="text-caption">
     <header className="flex min-h-19 gap-5 items-center border-b border-divider">
-      <Brand/><span className="max-md:hidden text-support">Traffic Forecast　/　Historical replay</span>
+      <Brand/><span className="max-md:hidden text-support">Traffic Forecast　/　{sessionSource(session)}</span>
       <button className={secondary+' ml-auto'} onClick={back}>Dashboard</button>
     </header>
     <h1 ref={heading} tabIndex={-1} className="text-display max-sm:text-[1.625rem] mt-5">Prediction vs Actual</h1>
@@ -110,7 +111,7 @@ export function PredictionActual({session,back,explain,reservation}: {
       <Progress label="Observations received" value={count} total={total}/>
       <strong className="text-highlight md:text-right">{last && last.actual===undefined?'Observation missing':count?'Observation available':'Awaiting observation'}</strong>
       <div className="col-span-2 md:col-span-3 md:col-start-1 md:row-start-2 max-md:row-start-3 flex flex-wrap justify-between gap-1 text-support md:pr-28">
-        <span>Historical replay　/　{stamp(latest.time)} UTC</span>
+        <span>{sessionSource(session)}　/　{stamp(latest.time)} UTC</span>
         {waiting && <span>Awaiting observation · {waiting}</span>}
       </div>
       <button className={secondary+' justify-self-end md:col-start-3 md:row-start-2'} onClick={showDetails}>Details</button>
@@ -118,7 +119,7 @@ export function PredictionActual({session,back,explain,reservation}: {
     <section className={panel+' my-4 flex flex-wrap gap-3 items-center p-3 md:p-4'}>
       <div className="w-full md:w-60"><strong className="text-highlight mr-5 text-base">{review!==undefined?'Review':running?'Playing':status[0]!.toUpperCase()+status.slice(1)}</strong>{count} / {total} observed
         <progress aria-label="Observed hours" className="activity-progress block mt-2" max={total} value={count}/></div>
-      <span className="max-lg:hidden text-support ml-6">Historical replay　/　{intervalMs/1000} seconds per hour</span>
+      <span className="max-lg:hidden text-support ml-6">{sessionSource(session)}　/　{intervalMs/1000} seconds per hour</span>
       <div className="ml-auto flex flex-wrap gap-2">
         {previous && <button className={secondary} onClick={()=>move(-1)}>Previous</button>}
         {(running || status==='paused' || review!==undefined) && <button className="button-primary sm:min-w-24" onClick={toggle}>{running?'Pause':status==='paused'?'Resume':'Latest'}</button>}
@@ -141,13 +142,14 @@ export function PredictionActual({session,back,explain,reservation}: {
     <section className="mt-4 rounded-card border border-highlight/30 bg-selected p-5 flex flex-wrap gap-3 justify-between items-center">
       <div><strong className="text-highlight">Forecast　/　{stamp(latest.time)} UTC</strong>
         <p className="text-metric my-2">{value(latest.predicted)}</p>
-        <p className="text-support">{waiting?'Actual pending until '+waiting:latest.actual===undefined?'Observation missing':'Actual '+value(latest.actual)}</p></div>
-      <div className="max-lg:hidden">Model　/　{model}<p className="text-support mt-3">Each point covers one hour of CESNET traffic.</p></div>
+        <p className="text-support">{waiting?source.csv && status==='waiting'?'Actual pending · Update CSV in Playground':'Actual pending until '+waiting:latest.actual===undefined?'Observation missing':'Actual '+value(latest.actual)}</p></div>
+      <div className="max-lg:hidden">Model　/　{model}<p className="text-support mt-3">Each point covers one hour of traffic.</p></div>
       <button className={secondary+' max-lg:hidden'} onClick={showDetails}>Chart index</button>
     </section>
     <footer className="flex gap-3 mt-10 flex-wrap">
-      <button className={secondary+' sm:min-w-52'} disabled={review!==undefined} onClick={()=>explain(points.length-1)}>Explain forecast</button>
+      <button className={secondary+' sm:min-w-52'} onClick={()=>explain(points.length-1)}>Explain forecast</button>
       <button className={secondary+' sm:min-w-44'} disabled={review!==undefined} onClick={reservation}>Reservation</button>
+      <a className={secondary} href="#model-evaluation">Model Evaluation</a>
     </footer>
     <Dialog ref={details} aria-label="Chart index" className="panel m-auto w-[min(38rem,95%)]">
       <div className="flex items-center justify-between"><h2 className="text-subtitle">Chart index · MB</h2><button className={secondary} onClick={()=>details.current?.close()}>Close</button></div>

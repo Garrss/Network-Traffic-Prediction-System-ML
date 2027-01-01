@@ -1,6 +1,8 @@
+import type { Input,Model } from '../../playground/application/input'
 import type { HourlyForecast } from '../../forecast/domain/forecast'
 
 export interface ReplaySource {
+  readonly csv?:{input:Input;choice:Model}
   readonly xgbOnly?: boolean
   readonly saved: boolean
   readonly catalogue: { institutions: number[]; hours: string[] }
@@ -16,7 +18,7 @@ export interface ReplayReader {
 export interface Session {
   source: ReplaySource
   institution: string
-  status: 'running' | 'paused' | 'processing' | 'failed' | 'completed' | 'cancelled'
+  status: 'waiting' | 'running' | 'paused' | 'processing' | 'failed' | 'completed' | 'cancelled'
   intervalMs: number
   deadline: number
   remainingMs: number
@@ -31,9 +33,11 @@ export interface Session {
 }
 
 export type Action =
+  | { type:'extend';session:Session;input:Input;now:number }
   | { type: 'start'; hours?: 1 | 24 | 48 | 72; paused?: boolean; source: ReplaySource; target: number; institution: string; intervalMs: number; now: number }
   | { type: 'pause' | 'resume' | 'step'; now: number }
-  | { type: 'cancel' | 'retry' | 'clear' }
+  | { type: 'cancel' | 'clear' }
+  | { type: 'retry'; once?:boolean }
   | { type: 'due'; session: Session }
   | { type: 'result'; session: Session; row: HourlyForecast; now: number }
   | { type: 'failure'; session: Session; error: string }

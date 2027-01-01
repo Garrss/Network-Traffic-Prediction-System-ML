@@ -1,3 +1,4 @@
+import { viewports } from './viewports.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -31,7 +32,7 @@ try {
   await click('Open saved replay')
   await click('Automatic prediction')
   await wait('23 hr')
-  for(const [width,height] of [[1280,810],[768,1120],[390,1200],[320,660]]){
+  for(const [width,height] of viewports.toReversed()){
     await page.setViewportSize({width,height})
     await shot(width)
     assert.ok(await page.locator('dialog[open]').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
@@ -72,7 +73,7 @@ try {
   assert.deepEqual(posts[0],posts[1])
   assert.deepEqual(posts[0],{id_institution:128,start:hours[0],hours:48,interval_seconds:60,limit:.01,auto_start:true})
   assert.deepEqual(errors,[])
-  console.log('Setup OK: four viewports, 24/48/72h, demo timing, pause, XGBoost, API, retry')
+  console.log('Setup OK: ' + viewports.length + ' viewports, 24/48/72h, demo timing, pause, XGBoost, API, retry')
 } finally {
   await browser?.close()
   await server.close()

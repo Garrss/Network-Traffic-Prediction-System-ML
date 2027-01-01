@@ -3,6 +3,11 @@ import type { ReplayReader } from '../domain/session'
 
 export const historical: ReplayReader = {
   async read(source, id, target, reload, signal) {
+    if(source.csv) {
+      const {csvForecast}=await import('../../playground/application/csvForecast')
+      signal.throwIfAborted()
+      return csvForecast(source.csv.input,target,source.csv.choice)
+    }
     let row = source.series.get(target)
     if (reload) {
       const load = source.saved ? savedForecasts(id) : forecastsFor(id)

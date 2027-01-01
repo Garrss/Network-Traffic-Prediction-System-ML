@@ -135,3 +135,15 @@ test('zero is observed, missing is excluded, errors use unrounded bytes',()=>{
   assert.equal(result.points[1]?.error,undefined)
   assert.equal(result.points[1]?.pending,false)
 })
+
+test('retry once pauses after one result and automatic resume clears manual stepping',()=>{
+  const processing=due(running)
+  const failed=transition(processing,{type:'failure',session:processing,error:'offline'})!
+  const once=transition(failed,{type:'retry',once:true})!
+  assert.equal(resolve(once,1).status,'paused')
+  const again=transition(once,{type:'failure',session:once,error:'offline'})!
+  assert.equal(again.history.length,1)
+  const resume=transition(again,{type:'retry',once:false})!
+  assert.equal(resolve(resume,1).status,'running')
+  assert.equal(transition(resume,{type:'result',session:once,row:row(1),now:5000}),resume)
+})

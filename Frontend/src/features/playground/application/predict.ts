@@ -5,7 +5,7 @@ const GB = 1e9
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 
 // PyTorch single-layer LSTM gates in input, forget, cell, output order.
-function recurrent(sequence: number[], weights: number[][]) {
+export function residualBytes(sequence: number[], weights: number[][], trace?: { gates: Float32Array; cell: Float32Array }[]) {
   const [input,hidden,bias,offset,output,intercept] = weights
   const h = new Float32Array(32)
   const c = new Float32Array(32)
@@ -17,13 +17,14 @@ function recurrent(sequence: number[], weights: number[][]) {
       for (let j=0;j<32;j++) sum += hidden![32*i+j]!*h[j]!
       gates[i] = sum
     }
+    trace?.push({gates:gates.slice(),cell:c.slice()})
     for (let i=0;i<32;i++) {
       c[i] = sigmoid(gates[i+32]!)*c[i]! + sigmoid(gates[i]!)*Math.tanh(gates[i+64]!)
       h[i] = sigmoid(gates[i+96]!)*Math.tanh(c[i]!)
     }
   }
   const residual = h.reduce((sum,v,i)=>sum+v*output![i]!,intercept![0]!)
-  return Math.max(0,sequence[23]! + residual*GB)
+  return residual*GB
 }
 
 export function predict(features: Float32Array, sequence: number[], choice: Model) {
@@ -40,7 +41,7 @@ export function predict(features: Float32Array, sequence: number[], choice: Mode
   }
   const xgb = Math.max(0, sequence[23]! + residual*GB)
   const lstm = sequence.every(Number.isFinite)
-    ? models.members.reduce((sum,m)=>sum+recurrent(sequence,m),0)/models.members.length : null
+    ? models.members.reduce((sum,m)=>sum+Math.max(0,sequence[23]! + residualBytes(sequence,m)),0)/models.members.length : null
   const model = choice === 'Auto' ? lstm === null ? 'XGBoost Fallback' : 'Fusion 50/50' : choice
   if (lstm === null && (model === 'Fusion 50/50' || model === 'LSTM ensemble')) throw Error('This model needs 24 consecutive hours.')
   const bytes = model === 'Fusion 50/50' ? (lstm!+xgb)/2 : model === 'LSTM ensemble' ? lstm! : xgb

@@ -49,3 +49,9 @@ export function sensitivity(input: Input, forecast: number, run: (sample: Input)
   })
   return { mean, effects: effects.sort((a, b) => Math.abs(b.change) - Math.abs(a.change)) }
 }
+
+export function describesMethod(e:Explanation) {
+  if(!e.lstmWeight) return 'TreeSHAP covers 25 XGBoost inputs.'
+  if(!e.xgbWeight) return 'Integrated Gradients covers 24 hourly values in the LSTM ensemble.'
+  return 'Fusion uses 50% XGBoost and 50% LSTM. TreeSHAP covers 25 inputs and Integrated Gradients covers 24 hourly values. Effects already include the model weights.'
+}

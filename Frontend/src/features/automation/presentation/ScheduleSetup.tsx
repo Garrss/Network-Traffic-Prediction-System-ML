@@ -45,7 +45,7 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
   const [institution, setInstitution] = useState(id)
   const [duration, setDuration] = useState(target + 23 * HOUR <= last ? 1 : 0)
   const [speed, setSpeed] = useState(0)
-  const [policy, setPolicy] = useState(0)
+  const [policy, setPolicy] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('policy')==='1'?1:0)
   const [auto, setAuto] = useState(true)
   const [state, setState] = useState<'edit'|'loading'|'done'|'error'>('edit')
   const [error, setError] = useState('')

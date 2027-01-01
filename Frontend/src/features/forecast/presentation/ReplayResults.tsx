@@ -1,3 +1,4 @@
+import { allocation, mbps } from '../../bandwidth/application/reservation'
 import type { Session } from '../../automation/domain/session'
 import { HOUR } from '../application/replay'
 import type { HourlyForecast } from '../domain/forecast'
@@ -9,21 +10,9 @@ export const stamp = (ms: number) => day(ms) + ' · ' + clock(ms)
 export const secondary = 'button-secondary border-line-control/70 bg-input text-main max-sm:px-3'
 export const panel = 'rounded-card border border-main/10 bg-panel'
 
-// The local report specifies P99 but does not include the trained residual margin.
-// Estimate it exclusively from targets before the start of this replay.
-export function estimateMargin(series: Session['source']['series'], start: number) {
-  const errors: number[] = []
-  for (const [time,row] of series) {
-    if (time < start) errors.push(row.observedBytes - row.xgbBytes)
-  }
-  errors.sort((a,b) => a-b)
-  return errors.length ? Math.max(0, errors[Math.ceil(errors.length * .99)-1]!) : undefined
-}
-
 export function reserved(row: HourlyForecast, xgb: boolean, margin?: number) {
-  if (xgb && margin === undefined) return '—'
-  const bytes = xgb ? row.xgbBytes + margin! : row.predictedBytes * 3
-  return (bytes * 8 / 3.6e9).toFixed(5)
+  const bytes=allocation(row,xgb?1:5,margin).reserved
+  return bytes===undefined?'—':mbps(bytes)
 }
 
 type Results = {session: Session; inspect: (i: number) => void; margin?: number}

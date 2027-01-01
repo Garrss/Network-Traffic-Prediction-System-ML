@@ -32,7 +32,7 @@ export function PredictionResult({ unit, input, result, actual, csv, onNew }: Pr
     ? (n / 1e6).toFixed(extra ? 4 : 3)
     : convert(n, unit).toFixed(extra ? 7 : 6)
   const value = (n: number) => amount(n) + ' ' + unit
-  const observed = !csv && reveal && actual !== undefined ? actual : undefined
+  const observed = reveal && actual !== undefined ? actual : undefined
   const metrics = [
     ['Forecast', amount(result.bytes)],
     ['Previous hour', amount(previous)],
@@ -89,11 +89,11 @@ export function PredictionResult({ unit, input, result, actual, csv, onNew }: Pr
             {e.lstmReferenceBytes !== null && <p>Integrated Gradients uses a constant 24-hour input of {value(e.lstmReferenceBytes)} per hour.</p>}
             <p>These effects describe the calculation, not the cause of traffic.</p>
           </>}
-          {csv && <p>This file ends before the forecast hour. Actual traffic and absolute error are unavailable.</p>}
+          {csv && actual===undefined && <p>No observation is available yet for this forecast hour.</p>}
         </div>
         {view !== 'forecast' || reveal ? <button className="button-primary w-full" onClick={() => { setReveal(false); setView('forecast') }}>Back to forecast</button>
           : csv || result.model !== 'Fusion 50/50' ? <button className="button-primary w-full" onClick={onNew}>{csv ? 'Review CSV' : 'Change model'}</button> : null}
-        {!csv && actual !== undefined && !reveal && view === 'forecast' && <button className={result.model === 'Fusion 50/50' ? 'button-primary w-full' : 'button-secondary mt-2 w-full'} onClick={() => setReveal(true)}>
+        {actual !== undefined && !reveal && view === 'forecast' && <button className={result.model === 'Fusion 50/50' ? 'button-primary w-full' : 'button-secondary mt-2 w-full'} onClick={() => setReveal(true)}>
           Reveal actual
         </button>}
       </section>

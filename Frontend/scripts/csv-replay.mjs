@@ -28,6 +28,13 @@ try {
   }
   await click('Prediction modes')
   await snap('modes')
+  await modal.getByText('CSV examples').click()
+  for(const [file,rows] of [['128_replay.csv',173],['128_complete.csv',168]]){
+    const link=modal.locator('a[download="'+file+'"]')
+    const csv=decodeURIComponent((await link.getAttribute('href')).split(',')[1])
+    assert.equal(csv.trim().split('\n').length,rows+1)
+  }
+  await modal.getByText('CSV examples').click()
   await click('Upload 173 rows & replay')
   await snap('choose')
   await click('Try the 173-row demo')
@@ -38,6 +45,10 @@ try {
   await click('Pause')
   await page.clock.fastForward(10000)
   assert.equal(await modal.locator('tbody tr').count(),1)
+  await modal.locator('summary').filter({hasText:'Follow latest forecast'}).click()
+  await wait('What if traffic changed?')
+  const current=modal.getByText(/UTC .* Local tests/)
+  const initial=await current.innerText()
   await click('Resume')
   for(let i=2;i<=6;i++){
     await page.clock.fastForward(5000)
@@ -45,7 +56,14 @@ try {
     assert.equal(await modal.locator('tbody tr').count(),i)
   }
   await wait('Waiting for data')
+  assert.notEqual(await current.innerText(),initial)
+  await modal.locator('summary').filter({hasText:'Follow latest forecast'}).click()
   await snap('waiting')
+  await modal.locator('tbody tr').last().getByRole('button').click()
+  await wait('What if traffic changed?')
+  await click('Inspect all sensitivity tests')
+  await wait('All 25 sensitivity tests')
+  await click('Back to replay')
   const next=Date.parse('2024-07-10T18:00Z')
   const update=async id=>modal.locator('input[type=file]').setInputFiles({name:'update.csv',mimeType:'text/csv',buffer:Buffer.from(toCSV(historical(id,next)))})
   await update('241')

@@ -1,7 +1,9 @@
 import type { Prediction } from '../application/run'
-import type { Factor } from '../application/explanation'
+import { describesMethod, type Factor } from '../application/explanation'
 
 const labels: Record<string, string> = {
+  hour_sin: 'Hour of day (sine)', hour_cos: 'Hour of day (cosine)',
+  weekday_sin: 'Day of week (sine)', weekday_cos: 'Day of week (cosine)',
   lag1_to_mean24: 'Last hour / 24h mean', bytes_diff_1h: 'Change over the last hour',
   log_inst_median_bytes: 'Training median (log scale)', observed_hours_24h: 'Available hours',
   bytes_std_24h: '24h standard deviation', n_flows_lag_1h: 'Flows last hour',
@@ -10,7 +12,7 @@ const labels: Record<string, string> = {
   tcp_udp_ratio_bytes_lag_1h: 'TCP/UDP byte ratio', tcp_udp_ratio_packets_lag_1h: 'TCP/UDP packet ratio',
 }
 
-function describe(f: Factor) {
+export function describe(f: Factor) {
   const lag = /^bytes_lag_(\d+)h$/.exec(f.key)
   if (lag) return 'Traffic ' + lag[1] + 'h earlier'
   const mean = /^bytes_mean_(\d+)h$/.exec(f.key)
@@ -32,9 +34,10 @@ export function ExplanationPanel({ result, value, unit, effectValue, view, onVie
   if (effectValue && unit && view && onView) return <Effects view={view} onView={onView} result={result} unit={unit} value={value} effectValue={effectValue} />
   if (!e?.factors.length) return null
   const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + value(Math.abs(n))
-  const top = e.factors[0]!
+  const ranked = e.factors.slice().sort((a,b)=>Math.abs(b.contributionBytes)-Math.abs(a.contributionBytes))
+  const top = ranked[0]!
   const max = Math.abs(top.contributionBytes) || 1
-  const rows = e.factors.map(f => <li key={f.source + f.key} className="py-1.5">
+  const rows = ranked.map(f => <li key={f.source + f.key} className="py-1.5">
     <div className="flex flex-wrap justify-between gap-1 text-caption">
       <span>{describe(f)} · {f.source} · {inputValue(f, value)}</span>
       <strong className="tabular-nums">{signed(f.contributionBytes)}</strong>
@@ -117,7 +120,7 @@ function Effects({ result, unit, value, effectValue, view, onView }: Required<Pr
   ]
   if (view === 'calculation' && terms) return <section className="panel min-w-0 border border-main/10">
     <h3 className="text-subtitle">How the numbers add up</h3>
-    <p className="my-3 text-support">Totals use unrounded values. The floor keeps the forecast at or above zero.</p>
+    <p className="my-3 text-support">{e && describesMethod(e)} Totals use unrounded values. The floor keeps the forecast at or above zero.</p>
     <dl className="mb-4 divide-y divide-main/10">{terms.map(([label, number]) =>
       <div className="flex flex-wrap justify-between gap-2 py-2" key={label}>
         <dt className="text-support">{label}</dt><dd className="font-bold tabular-nums">{number}</dd>

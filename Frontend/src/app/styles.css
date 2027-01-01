@@ -30,6 +30,7 @@
     --panel-gap: var(--spacing-stack);
   }
 
+
   .dashboard-content {
     gap: var(--panel-gap);
     padding: clamp(.75rem, 2dvh, 2rem) var(--spacing-gutter);
@@ -205,5 +206,23 @@
 
   .form-control {
     @apply min-h-touch rounded-control border border-line-control bg-input px-3 text-body text-main;
+  }
+}
+
+@layer utilities {
+  @media (min-width: 48rem) and (max-height: 50rem) {
+    .replay-layout {
+      --text-display: clamp(1.625rem, 3.8dvh, 2rem);
+      --text-display--line-height: 1.25;
+    }
+
+    .replay-layout > header {
+      min-height: 4rem;
+      padding-block: .5rem;
+    }
+
+    .replay-layout > [aria-label="Playback"] {
+      padding-block: .75rem;
+    }
   }
 }

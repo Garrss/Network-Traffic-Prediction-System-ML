@@ -1,3 +1,5 @@
+import {sessionModel,sessionSource} from '../application/context'
+import { stamp } from '../../forecast/presentation/ReplayResults'
 import { useState, type ReactNode } from 'react'
 import { StatusBadge } from '@/app/Feedback'
 import type { ReplaySource } from '../domain/session'
@@ -6,11 +8,14 @@ import { useSession } from './SessionProvider'
 export function SessionLink() {
   const { session } = useSession()
   if (!session) return null
-  return <a href="#traffic-forecast" className="panel flex min-h-touch flex-wrap items-center gap-2 border border-divider text-caption hover:border-highlight">
+  return <div className="panel flex min-h-touch flex-wrap items-center gap-3 border border-divider text-caption">
     <StatusBadge status={session.status} />
-    <span>Forecast demo · Institution {session.institution} · {session.history.length}/{session.total} h</span>
-    <strong className="ml-auto text-highlight">View replay →</strong>
-  </a>
+    <span>{sessionSource(session)} · {sessionModel(session)} · {stamp(session.target)} UTC · Institution {session.institution} · {session.history.length}/{session.total} h</span>
+    <div className="ml-auto flex flex-wrap gap-4 text-highlight font-bold">
+      {session.source.csv && <a href="#prediction-playground?replay">Open CSV replay</a>}
+      <a href="#traffic-forecast">View replay →</a>
+    </div>
+  </div>
 }
 
 export function ReplayControls({ source, institution, target, schedule }: {

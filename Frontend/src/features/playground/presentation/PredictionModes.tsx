@@ -1,3 +1,4 @@
+import { useSession } from '../../automation/presentation/SessionProvider'
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/app/DashboardLayout'
 import { Dialog } from '@/app/Dialog'
@@ -32,9 +33,12 @@ export function PredictionModes({existing,close,history}:{existing?:Source;close
   const picker=useRef<HTMLInputElement>(null)
   const token=useRef(0)
   const [mode,setMode]=useState<Mode>('Automatic Replay')
-  const [screen,setScreen]=useState<Screen>('modes')
-  const [source,setSource]=useState(existing)
-  const [model,setModel]=useState<Model>('Auto')
+  const {session}=useSession()
+  const replay=session?.source.csv
+  const resume=!!replay && new URLSearchParams(window.location.hash.split('?')[1]).has('replay')
+  const [screen,setScreen]=useState<Screen>(resume?'run':'modes')
+  const [source,setSource]=useState(resume?{name:'Active CSV',input:replay!.input}:existing)
+  const [model,setModel]=useState<Model>(resume?replay!.choice:'Auto')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [preview,setPreview]=useState(false)
@@ -80,21 +84,26 @@ export function PredictionModes({existing,close,history}:{existing?:Source;close
   }
   return <Dialog ref={dialog} onClose={close} aria-label="Prediction modes"
     className="m-0 w-full max-w-none h-dvh max-h-none! bg-page text-main">
-    <div className="mx-auto max-w-[80rem] px-4 md:px-8 lg:px-[3.75rem] pb-10 text-sm">
-      <header className="flex min-h-19 gap-3 items-center border-b border-divider">
-        <Brand/><span className="hidden md:block ml-8 text-support">Traffic Lab　 /　 Playground</span>
+    <div className={'mx-auto px-4 md:px-8 pb-10 text-sm '+(screen==='modes'?'max-w-[73rem] lg:px-[3.75rem]':'max-w-[80rem] lg:px-[3.75rem]')}>
+      <header className="flex min-h-19 gap-2 flex-wrap items-center border-b border-divider">
+        <div className="max-[375px]:[&>div>div]:hidden"><Brand/></div>{screen==='modes'?<details className="relative ml-auto">
+          <summary className={secondary}>CSV examples</summary>
+          <div className={panel+' absolute right-0 mt-2 p-3 grid gap-2 w-52 shadow-xl z-10'}>
+            <a className={secondary} download="128_replay.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(demo)}>Replay · 173 rows</a>
+            <a className={secondary} download="128_complete.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(template)}>Single · 168 rows</a>
+          </div>
+        </details>:<span className="hidden md:block ml-8 text-support">Traffic Lab　 /　 Playground</span>}
         {screen!=='modes' && <button className={secondary+' ml-auto'} onClick={()=>navigate('modes')}>Demo index</button>}
-        <button className={screen==='modes'?secondary+' ml-auto':secondary} aria-label="Close prediction modes" onClick={close}>×</button>
+        <button className={secondary+' min-w-11'} aria-label="Close prediction modes" onClick={close}>×</button>
       </header>
       {screen==='modes'?<>
-        <p className="mt-12 text-control text-highlight">PREDICTION PLAYGROUND　/　UPLOAD CSV</p>
-        <h2 ref={title} tabIndex={-1} className="mt-3 text-display lg:text-[2.5rem]">Choose prediction mode</h2>
+        <p className="mt-5 text-label text-highlight">PREDICTION PLAYGROUND　/　UPLOAD CSV</p>
+        <h2 ref={title} tabIndex={-1} className="mt-2 text-heading md:text-display">Choose prediction mode</h2>
         <p className="text-support text-base mt-4">Upload once. Each forecast uses the previous 168 hours to predict the next hour.</p>
         <div className="grid gap-4 md:grid-cols-3 mt-10">
-          {cards.map(([name,label,desc,action])=><section key={name} className={panel+' min-w-0 wrap-anywhere flex flex-col gap-3 p-5 md:min-h-80 first:bg-selected first:border-highlight/50'}>
+          {cards.map(([name,label,desc,action])=><section key={name} className={panel+' min-w-0 wrap-anywhere flex flex-col gap-3 p-4 md:min-h-[19rem] first:bg-selected first:border-highlight/50'}>
             <strong className="text-caption text-highlight">{label}</strong>
             <h3 className="text-subtitle lg:text-metric">{name==='Automatic Replay'?'Local CSV Replay':name}</h3>
-            {name==='Automatic Replay' && <span className="text-highlight">Automatic Replay</span>}
             <p className="text-support text-base mb-5">{desc}</p>
             <button className={(name==='Automatic Replay'?'button-primary':secondary)+' mt-auto'} onClick={()=>{
               setMode(name);setModel('Auto')
@@ -103,7 +112,8 @@ export function PredictionModes({existing,close,history}:{existing?:Source;close
           </section>)}
         </div>
         <p className="mt-10 mb-3">Need a schedule with CESNET data?</p>
-        <a href="#traffic-forecast" className={secondary+' w-full'}>Open historical scheduling</a>
+        {replay && <button className={secondary+' w-full mb-2'} onClick={()=>{setSource({name:'Active CSV',input:replay.input});setMode('Automatic Replay');setModel(replay.choice);run(false)}}>Return to CSV replay</button>}
+        <a href={session?"#traffic-forecast":"#traffic-forecast?setup"} className={secondary+' w-full'}>{session?"View active replay":"Open historical scheduling"}</a>
       </>:<>
         <div className="my-5 flex flex-wrap items-center justify-between gap-2">
           <h2 ref={title} tabIndex={-1} className="text-display max-sm:text-2xl">Prediction Playground</h2>
@@ -158,7 +168,7 @@ export function PredictionModes({existing,close,history}:{existing?:Source;close
               </select>
             </label>
             <p className="text-support">{automatic?'Each step reveals one observation. The final target has no actual yet.':'Predict one hour after the final observation.'}</p>
-            <button className="button-primary" disabled={!!issue} onClick={()=>run(!automatic)}>{automatic?'Replay now':'Run prediction'}</button>
+            {automatic && session ? <a className={secondary} href="#traffic-forecast">View active replay before starting another</a> : <button className="button-primary" disabled={!!issue} onClick={()=>run(!automatic)}>{automatic?'Replay now':'Run prediction'}</button>}
             {automatic && <button className={secondary} disabled={!!singleReady?.error || (singleReady?.count!==24 && ['Fusion 50/50','LSTM ensemble'].includes(model))} onClick={()=>run(true)}>Predict only {clock(data.target)} UTC</button>}
           </section>
         </div>}

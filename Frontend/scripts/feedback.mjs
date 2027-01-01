@@ -24,11 +24,23 @@ try {
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
   let fail = false
+  let conflict = false
+  let reads = 0
   const actions = []
   await page.route('https://**', route => route.abort())
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1','')
+    if(path==='/automatic/17') reads++
     if (path === '/automatic/17/control') {
+      const {action,revision}=route.request().postDataJSON()
+      assert.equal(revision,job.revision)
+      if(conflict) return route.fulfill({status:409,json:{error:'Out of date'}})
+      if(action==='run_now' || action==='resume'){
+        actions.push(action)
+        job.status=action==='run_now'?'paused':'running'
+        job.revision++
+        return route.fulfill({json:job})
+      }
       actions.push(route.request().postDataJSON().action)
       job.status = 'cancelled'
       return route.fulfill({json:job})
@@ -71,6 +83,48 @@ try {
   await page.waitForFunction(() => document.activeElement?.textContent === 'Cancel schedule')
   await focus('Cancel schedule')
   assert.deepEqual(actions,[])
+  await page.setViewportSize({width:1280,height:800})
+  await button('Leave schedule').click()
+  await page.getByText('Schedule view closed').waitFor()
+  const priorReads=reads
+  await page.clock.fastForward(61000)
+  assert.equal(reads,priorReads)
+  if(process.argv.includes('--snapshot')) await page.screenshot({path:'dist/away.png'})
+  job.status='failed'
+  job.revision++
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  await page.route('**/automatic/17',async route=>{await gate;await route.fallback()},{times:1})
+  await button('Return to schedule').click()
+  await page.getByText('Synchronizing schedule').waitFor()
+  assert.equal(await button('Pause').count(),0)
+  release()
+  await button('Retry once').waitFor()
+  assert.equal(reads,priorReads+1)
+  await page.setViewportSize({width:390,height:948})
+  if(process.argv.includes('--snapshot')) await page.screenshot({path:'dist/failed.png'})
+  await button('Retry once').click()
+  await page.getByText('Paused',{exact:true}).waitFor()
+  conflict=true
+  await button('Resume').click()
+  await page.getByText('Out of date',{exact:true}).waitFor()
+  assert.equal(await button('Resume').count(),0)
+  conflict=false
+  job.revision++
+  await button('Refresh').click()
+  await button('Resume').click()
+  await page.getByText('Running',{exact:true}).waitFor()
+  await page.context().setOffline(true)
+  await page.getByText('Connection lost').waitFor()
+  assert.equal(await button('Pause').count(),0)
+  await page.context().setOffline(false)
+  await button('Pause').waitFor()
+  job.status='waiting_for_data'
+  await button('Refresh').click()
+  await page.getByText('Waiting for data',{exact:true}).first().waitFor()
+  job.status='running'
+  await page.clock.fastForward(30000)
+  await button('Pause').waitFor()
   fail = true
   await button('Refresh').click()
   await page.getByText('Schedule unavailable').waitFor()
@@ -90,7 +144,7 @@ try {
   await button('Cancel schedule').click()
   await button('Confirm cancellation').click()
   await page.getByText('Cancelled',{exact:true}).waitFor()
-  assert.deepEqual(actions,['cancel'])
+  assert.deepEqual(actions,['run_now','resume','cancel'])
   assert.equal(await timer.count(),0)
   assert.deepEqual(errors,[])
   console.log('Feedback OK: countdown, progress, keyboard, recovery, toast, cancellation and layout')

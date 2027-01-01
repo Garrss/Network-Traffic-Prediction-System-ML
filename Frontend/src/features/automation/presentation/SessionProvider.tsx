@@ -42,7 +42,7 @@ export function SessionProvider({ children, reader = historical }: { children: R
     const controller = new AbortController()
     const { signal } = controller
     // Give the simulated read a visible processing phase, without delaying live API reads.
-    const demo = session.source.saved && !session.singleStep && !session.retrying
+    const demo = !session.source.csv && session.source.saved && !session.singleStep && !session.retrying
     const read = () => reader.read(session.source, session.institution, session.target + HOUR, session.retrying, signal).then(
       row => { if (!signal.aborted) dispatch({ type: 'result', session, row, now: Date.now() }) },
       error => {
@@ -55,7 +55,7 @@ export function SessionProvider({ children, reader = historical }: { children: R
     return () => {window.clearTimeout(timer);controller.abort()}
   }, [session, reader])
   return <Context.Provider value={{session, dispatch}}>{children}
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(28rem,calc(100vw-2rem))] pointer-events-none [&_button]:pointer-events-auto [body:has([data-schedule-activity])_&]:hidden">
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(28rem,calc(100vw-2rem))] pointer-events-none [&_button]:pointer-events-auto [body:has([data-schedule-activity])_&]:hidden [body:has([data-explanation])_&]:hidden [body:has([data-reservation])_&]:hidden [body:has([data-recovery])_&]:hidden [body:has([data-session-metrics])_&]:hidden">
       <Toast duration={2500} message={message} failed={session?.status==='failed'} onDismiss={dismiss}/>
     </div>
   </Context.Provider>

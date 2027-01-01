@@ -29,7 +29,11 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
   const {session, dispatch} = useSession()
   const institutions = useMemo(() => info.institutions.map(String), [info])
   const hours = useMemo(() => info.hours.map(Date.parse).sort((a,b) => a-b), [info])
-  const defaults = {
+  const query=new URLSearchParams(window.location.hash.split('?')[1])
+  const requested=query.get('institution')??''
+  const timeRequested=Number(query.get('target'))
+  const linked=query.has('setup') && institutions.includes(requested) && hours.includes(timeRequested)
+  const defaults = linked ? {id:requested,target:timeRequested} : {
     id: institutions.includes('241') ? '241' : institutions[0]!,
     target: hours.includes(initial) ? initial : hours[0]!,
   }
@@ -37,7 +41,7 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
   const selection: Selection = session ? {id: session.institution, target: session.target} : manual
   const { id, target, example } = selection
   const [unit, setUnit] = useState<Unit>('GB')
-  const [setup,setSetup] = useState(false)
+  const [setup,setSetup] = useState(!session && query.has('setup') && (linked || !requested))
   const [filters, setFilters] = useState(false)
   const [details, setDetails] = useState(false)
   const [revealed, setRevealed] = useState(false)
@@ -113,6 +117,7 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
     dispatch({type:'clear'})
   }} />
 
+  if(query.has('setup') && requested && !linked) return <p role="alert">The selected institution or UTC target is unavailable in this source. <a className="underline" href="#traffic-forecast">Choose another target</a></p>
   const advance = () => {
     setRevealed(!revealed)
     window.scrollTo(0, 0)

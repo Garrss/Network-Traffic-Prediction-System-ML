@@ -1,4 +1,7 @@
+import type { Prediction } from '../../playground/application/run'
+
 export interface HourlyForecast {
+  readonly csvResult?:Prediction
   readonly institutionId: string
   readonly hourStart: string
   readonly predictedBytes: number

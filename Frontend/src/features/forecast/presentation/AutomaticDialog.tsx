@@ -1,41 +1,14 @@
-import { ReplayChart } from './ReplayResults'
-import { LoadingPanel, RecoveryPanel } from '@/app/PageState'
-import { Countdown, StatusBadge, HourProgress, Toast } from '@/app/Feedback'
+import { ScheduleStatus, type Phase } from '../../automation/presentation/ScheduleStatus'
+import { observationSummary, validSchedule, type Detail, type Forecast, type Schedule } from '../../automation/application/schedule'
+import { ReplayChart, secondary } from './ReplayResults'
+import { LoadingPanel } from '@/app/PageState'
+import { StatusBadge, Toast } from '@/app/Feedback'
 import { ConfirmDialog, Dialog } from '@/app/Dialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getJson, Remote } from '@/app/Remote'
-import type { Explanation } from '@/features/playground/application/explanation'
+import { explainsPrediction, type Explanation } from '@/features/playground/application/explanation'
 import { ExplanationPanel } from '@/features/playground/presentation/ExplanationPanel'
 import { ScheduleSetup, type SetupProps } from '../../automation/presentation/ScheduleSetup'
-
-interface Schedule {
-  id: number
-  id_institution: number
-  revision: number
-  status: string
-  start: string
-  interval_seconds: number
-  hours: number
-  elapsedHours: number
-  policy: string
-  limit: number
-  nextTarget: string | null
-  nextRunAt: string | null
-  error: string | null
-}
-interface Forecast {
-  runId: number
-  model: 'Fusion 50/50' | 'XGBoost' | 'XGBoost Fallback'
-  hourStart: string
-  predictedBytes: number
-  reservedMbps: number
-  observedHours24: number
-}
-interface Detail extends Schedule {
-  rows: Forecast[]
-  skipped: { hourStart: string; reason: string }[]
-}
-
 
 const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ')
 const gb = (bytes: number) => (bytes / 1e9).toFixed(6) + ' GB'
@@ -44,114 +17,146 @@ const button = 'form-control cursor-pointer disabled:opacity-50'
 function ExplanationView({ id, row }: { id: number; row: Forecast }) {
   const load = useMemo(() => (signal: AbortSignal) =>
     getJson<Explanation>(`/automatic/${id}/runs/${row.runId}/explanation`, signal), [id, row.runId])
-  return <Remote load={load} label="explanation">{explanation =>
+  return <Remote key={id+":"+row.runId} load={load} label="explanation">{explanation =>
+    !explanation || !explainsPrediction(explanation,row.predictedBytes-explanation.changeBytes,row.predictedBytes,row.model) ? <p role="alert">Explanation unavailable</p> :
     <ExplanationPanel result={{ explanation, model: row.model, bytes: row.predictedBytes }} value={gb} />
   }</Remote>
 }
 
-function Monitor({ schedule, back }: { schedule: number; back: () => void }) {
-  const [job, setJob] = useState<Detail>()
-  const [selected, setSelected] = useState<number>()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const clearNotice = useCallback(() => setNotice(''), [])
-  const confirm = useRef<HTMLDialogElement>(null)
-  const [confirming, setConfirming] = useState(false)
-  const request = useRef<AbortController | null>(null)
+function Monitor({schedule,back,onBusy}:{schedule:number;back:()=>void;onBusy:(busy:boolean)=>void}) {
+  const [job,setJob]=useState<Detail>()
+  const [selected,setSelected]=useState<number>()
+  const [phase,setPhase]=useState<Phase>('sync')
+  const [notice,setNotice]=useState('')
+  const clearNotice=useCallback(()=>setNotice(''),[])
+  const confirm=useRef<HTMLDialogElement>(null)
+  const [confirming,setConfirming]=useState(false)
+  const pending=useRef<AbortController|undefined>(undefined)
+  const stopped=job?.status==='completed'||job?.status==='cancelled'
+  const locked=phase==='processing'||phase==='sync'
+  const row=job?.rows.find(r=>r.runId===selected)
 
-  async function refresh(action?: string) {
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    setBusy(!!action)
-    setError('')
+  function interrupt(next:Phase) {
+    pending.current?.abort()
+    pending.current=undefined
+    confirm.current?.close()
+    onBusy(false)
+    clearNotice()
+    setPhase(next)
+  }
+  async function refresh(action?:string,poll=false) {
+    if(action && (!job || phase!=='live' || stopped)) return
+    if(!navigator.onLine) return interrupt('offline')
+    if(pending.current) {
+      if(poll || locked) return
+      pending.current.abort()
+    }
+    const controller=new AbortController()
+    pending.current=controller
+    const timeout=window.setTimeout(()=>controller.abort(),15000)
+    if(!poll) setPhase(action?'processing':'sync')
+    if(action) onBusy(true)
     try {
-      const path = '/automatic/' + schedule + (action ? '/control' : '')
-      const response = await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + path, {
-        signal: controller.signal, method: action ? 'POST' : 'GET',
-        headers: { 'Content-Type': 'application/json' },
-        body: action ? JSON.stringify({action, revision: job?.revision}) : undefined,
+      const path='/automatic/'+schedule+(action?'/control':'')
+      const response=await fetch((import.meta.env.VITE_API_BASE_URL??'/api/v1')+path,{
+        signal:controller.signal,method:action?'POST':'GET',cache:'no-store',
+        headers:{'Content-Type':'application/json'},
+        body:action?JSON.stringify({action,revision:job?.revision}):undefined,
       })
-      const data = await response.json()
-      if (!response.ok) throw Error(data.error || 'Schedule unavailable')
-      if (controller.signal.aborted) return
-      const latest = (data as Detail).rows.at(-1)
-      if (job && data.status==='completed' && job.status!=='completed') {
+      if(pending.current!==controller) return
+      if(response.status===409) return interrupt('conflict')
+      if(!response.ok) throw Error('Schedule unavailable')
+      const data:Detail=await response.json()
+      if(pending.current!==controller) return
+      if(!validSchedule(data,schedule)) throw Error('Invalid schedule')
+      if(job && (job.id_institution!==data.id_institution || job.start!==data.start || job.revision>data.revision || job.elapsedHours>data.elapsedHours ||
+        job.rows.some(r=>!data.rows.some(item=>item.runId===r.runId && item.hourStart===r.hourStart)))) return interrupt('conflict')
+      const latest=data.rows.sort((a,b)=>Date.parse(a.hourStart)-Date.parse(b.hourStart)).at(-1)
+      if(job && data.status==='completed' && job.status!=='completed') {
         setNotice('Schedule complete · '+data.rows.length+' forecasts · '+data.skipped.length+' skipped')
-      } else if (job && data.status==='failed' && job.status!=='failed') {
-        setNotice('Forecast failed · '+(data.error || 'Check the schedule'))
-      } else if (job && latest && latest.runId !== job.rows.at(-1)?.runId) {
-        setNotice('Forecast ready · ' + stamp(latest.hourStart) + ' UTC · ' + gb(latest.predictedBytes))
-      } else if (action && job?.status !== data.status) {
-        setNotice('Schedule #' + schedule + ' · ' + data.status)
-      } else if (error) {
-        setNotice('Schedule updated')
-      }
-      setJob(data)
-    } catch (err) {
-      if (!controller.signal.aborted) {
+      } else if(job && data.status==='failed' && job.status!=='failed') {
         clearNotice()
-        setError(err instanceof Error ? err.message : 'Unable to load schedule')
-      }
+      } else if(job && latest && latest.runId!==job.rows.at(-1)?.runId) {
+        setNotice('Forecast ready · '+stamp(latest.hourStart)+' UTC · '+gb(latest.predictedBytes))
+      } else if(job && !poll) setNotice('Schedule updated')
+      setJob(data)
+      setPhase('live')
+    } catch(err) {
+      if(pending.current===controller) interrupt(err instanceof TypeError || controller.signal.aborted?'offline':'unavailable')
     } finally {
-      if (!controller.signal.aborted) setBusy(false)
+      window.clearTimeout(timeout)
+      if(pending.current===controller) {
+        pending.current=undefined
+        onBusy(false)
+      }
     }
   }
-  useEffect(() => {
+  useEffect(()=>{
     void refresh()
-    return () => request.current?.abort()
-  }, [schedule])
-  useEffect(() => {
-    if (!job || !['running','processing'].includes(job.status) || busy || error || confirming) return
-    const due = job.nextRunAt ? Date.parse(job.nextRunAt)-Date.now() : Infinity
-    const interval = job.status==='processing' ? 1500 : Math.min(30,job.interval_seconds)*1000
-    const delay = Number.isFinite(due) ? Math.min(interval,Math.max(1500,due)) : interval
-    const timer = window.setTimeout(() => void refresh(), delay)
-    return () => window.clearTimeout(timer)
-  }, [job, busy, error, confirming])
-  const row = job?.rows.find(r => r.runId === selected)
-  const stopped = job?.status === 'completed' || job?.status === 'cancelled'
-  return <div className="mt-3 grid grid-cols-1 gap-3">
-    <Toast failed={job?.status==='failed'} message={notice} onDismiss={clearNotice} />
-    <ConfirmDialog dialog={confirm} title={`Cancel schedule #${schedule}?`} keep="Keep schedule"
+    return ()=>{pending.current?.abort();pending.current=undefined}
+  },[schedule])
+  useEffect(()=>{
+    if(stopped) return
+    function offline(){if(phase!=='away') interrupt('offline')}
+    function online(){if(phase==='offline' && !document.hidden) void refresh()}
+    function visibility(){
+      if(phase==='away') return
+      if(document.hidden) interrupt('sync')
+      else void refresh()
+    }
+    window.addEventListener('offline',offline)
+    window.addEventListener('online',online)
+    document.addEventListener('visibilitychange',visibility)
+    return ()=>{
+      window.removeEventListener('offline',offline)
+      window.removeEventListener('online',online)
+      document.removeEventListener('visibilitychange',visibility)
+    }
+  })
+  useEffect(()=>{
+    if(!job || phase!=='live' || confirming || document.hidden ||
+      !['running','processing','waiting','waiting_for_data'].includes(job.status)) return
+    const due=job.nextRunAt?Date.parse(job.nextRunAt)-Date.now():Infinity
+    const interval=job.status==='processing'?1500:Math.min(30,job.interval_seconds)*1000
+    const timer=window.setTimeout(()=>void refresh(undefined,true),Math.min(interval,Math.max(1500,due)))
+    return ()=>window.clearTimeout(timer)
+  },[job,phase,confirming])
+  const sync=<button className="button-primary" onClick={()=>void refresh()}>{phase==='conflict'?'Refresh':phase==='offline'?'Reconnect':phase==='away'?'Return to schedule':'Retry'}</button>
+  if(!job) return locked?<LoadingPanel label="Loading schedule…"/>:<div className="panel mt-5">
+    <h2 role="alert">{phase==='offline'?'Connection lost':'Schedule unavailable'}</h2>
+    {sync} <button className={secondary} onClick={back}>All schedules</button></div>
+  const {observations,missing}=observationSummary(job)
+  return <div className="grid grid-cols-1 gap-4">
+    <Toast failed={job.status==='failed'} message={notice} onDismiss={clearNotice}/>
+    <ConfirmDialog dialog={confirm} title={'Cancel schedule #'+schedule+'?'} keep="Keep schedule"
       description="This stops future runs permanently. Saved predictions will remain available."
-      onClose={() => setConfirming(false)} onConfirm={() => void refresh('cancel')} />
-    <div className="flex flex-wrap gap-2">
-      <button className={button} disabled={busy} onClick={back}>All schedules</button>
-      <button className={button} disabled={busy} onClick={() => void refresh()}>Refresh</button>
-      {job && !stopped && !error && job.status!=='processing' && <>
-        {job.status === 'running'
-          ? <button className="button-primary" disabled={busy} onClick={() => void refresh('pause')}>Pause</button>
-          : <>
-            <button className="button-primary" disabled={busy} onClick={() => void refresh('resume')}>Resume</button>
-            <button className={button} disabled={busy} onClick={() => void refresh('run_now')}>{job.status==='failed'?'Retry':'Run one hour'}</button>
+      onClose={()=>setConfirming(false)} onConfirm={()=>void refresh('cancel')}/>
+    <ScheduleStatus phase={phase} snapshot={{
+      institution:String(job.id_institution),id:job.id,status:job.status,total:job.hours,elapsed:job.elapsedHours,
+      forecasts:job.rows.length,skipped:job.skipped.length,observations,missing,interval:job.interval_seconds,
+      policy:job.policy+' · '+job.limit*100+'%',deadline:job.nextRunAt??undefined,
+      target:!stopped && job.nextTarget?Date.parse(job.nextTarget):undefined,error:job.error??undefined
+    }}>
+      {!locked && phase!=='live' && sync}
+      {phase==='live' && !stopped && job.status!=='processing' && <>
+        {job.status==='running'?<button className="button-primary" onClick={()=>void refresh('pause')}>Pause</button>:
+          ['paused','failed','pending'].includes(job.status) && <>
+            <button className="button-primary" onClick={()=>void refresh('run_now')}>{job.status==='failed'?'Retry once':'Run one hour'}</button>
+            <button className={secondary} onClick={()=>void refresh('resume')}>Resume</button>
           </>}
-        <button className={button} disabled={busy} onClick={() => {
-          setConfirming(true)
-          confirm.current?.showModal()
-        }}>Cancel schedule</button>
+        {job.status!=='failed' && <button className={secondary} onClick={()=>interrupt('away')}>Leave schedule</button>}
       </>}
+    </ScheduleStatus>
+    <div className="flex flex-wrap gap-2">
+      {phase==='live' && !stopped && job.status!=='processing' && <>
+        {job.status==='failed' && <button className={secondary} onClick={()=>interrupt('away')}>Leave schedule</button>}
+        <button className={secondary} onClick={()=>{pending.current?.abort();pending.current=undefined;setConfirming(true);confirm.current?.showModal()}}>Cancel schedule</button>
+      </>}
+      {phase!=='away' && <button className={secondary} disabled={locked} onClick={back}>All schedules</button>}
+      {phase==='live' && <button className={secondary} onClick={()=>void refresh()}>Refresh</button>}
     </div>
-    {error && <RecoveryPanel title="Schedule unavailable" retry={() => void refresh()}>
-      {error}{job && ' Showing the last saved update.'}
-    </RecoveryPanel>}
-    {!job && !error && <LoadingPanel label="Loading schedule…" />}
-    {job && <>
-      <section className="grid min-w-0 gap-3 rounded-card border border-divider bg-page p-inset">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-subtitle">#{job.id} · Institution {job.id_institution}</h3>
-          <StatusBadge status={error ? 'Last known: ' + job.status : busy ? 'processing' : job.status} />
-        </div>
-        <HourProgress label="Processed hours" value={job.elapsedHours} total={job.hours} />
-        <p className="text-caption">{job.status==='completed'?'Schedule complete · ':''}Forecasts {job.rows.length}　/　Skipped {job.skipped.length}</p>
-        {job.status==='processing' && <p role="status">Checking for a new forecast…</p>}
-        {job.nextRunAt && job.status === 'running' && !error && !busy && <Countdown deadline={job.nextRunAt} />}
-      </section>
-      <p className="text-caption text-support">Start {stamp(job.start)} UTC · {job.interval_seconds}s interval · {job.limit * 100}% limit · {job.policy}</p>
-      {job.nextTarget && <p>Next CESNET hour · {stamp(job.nextTarget)} UTC</p>}
-      {job.nextRunAt && !stopped && <p className="text-caption text-support">Next scheduled run · {new Date(job.nextRunAt).toLocaleString()} local time</p>}
-      {job.error && <p role="alert">{job.error}</p>}
+    <p className={phase==='away'?'text-caption text-support mt-14':'text-caption text-support'}>Server schedule　/　All times UTC</p>
+    {phase==='live' && <>
       {!!job.skipped.length && <details><summary className="cursor-pointer">{job.skipped.length} hours skipped</summary>
         {job.skipped.map(r => <p key={r.hourStart}>{stamp(r.hourStart)} UTC · {r.reason === 'missing_weekly' ? 'Missing weekly lag' : 'Missing previous hour'}</p>)}</details>}
       <ReplayChart history={job.rows} total={job.hours} start={Date.parse(job.start)} paused={job.status==='paused'}
@@ -216,24 +221,24 @@ export function AutomaticDialog({autoOpen,onOpened,...props}: SetupProps & {auto
     }}>Automatic prediction</button>
     <Dialog ref={dialog} onClose={()=>setOpen(false)} onCancel={e=>{if(busy)e.preventDefault()}}
       aria-label="Automatic prediction" className="m-0 h-dvh max-h-none! w-full max-w-none bg-page">
-      <div className="mx-auto max-w-[80rem] px-4 pb-6 md:px-9 lg:px-16">
+      <div className="mx-auto max-w-[80rem] px-4 pb-6 md:px-9 lg:px-14">
         <div className="flex min-h-20 flex-wrap items-center gap-x-2 md:gap-x-4 border-b border-divider py-3">
           <button type="button" disabled={busy} aria-label="Close" title="Back to Traffic Forecast"
             className="flex min-h-touch cursor-pointer items-center gap-2 rounded-control text-left"
             onClick={()=>dialog.current?.close()}>
             <span className="grid size-9 place-items-center rounded-nav bg-action text-metric text-inverse">C</span>
             <span className="text-control">CESNET<span className="block text-brand tracking-brand text-support">TRAFFIC LAB</span></span>
-            <span className="ml-10 text-body text-support max-md:hidden">Traffic Forecast　/　{view==='setup'?'New schedule':'Schedules'}</span>
+            <span className="ml-10 text-body text-support max-md:hidden">Traffic Forecast　/　{view==='setup'?'New schedule':view==='list'?'Schedules':'Automatic prediction'}</span>
           </button>
-          <span className="ml-auto text-caption font-bold text-highlight">Historical replay</span>
-          {!props.saved && <button type="button" disabled={busy} className="min-h-touch cursor-pointer text-caption text-support hover:text-main"
+          {typeof view==='number'?<button className={secondary+' ml-auto'} disabled={busy} onClick={()=>setView('list')}>Demo index</button>:<span className="ml-auto text-caption font-bold text-highlight">Historical replay</span>}
+          {!props.saved && typeof view!=='number' && <button type="button" disabled={busy} className="min-h-touch cursor-pointer text-caption text-support hover:text-main"
             onClick={()=>setView(view==='setup'?'list':'setup')}>{view==='setup'?'Saved schedules':'New schedule'}</button>}
-          <button type="button" aria-label="Back to dashboard" disabled={busy} onClick={()=>dialog.current?.close()}
-            className="min-h-touch min-w-8 cursor-pointer px-1 text-xl text-support hover:text-main">×</button>
+          {typeof view!=='number' && <button type="button" aria-label="Back to dashboard" disabled={busy} onClick={()=>dialog.current?.close()}
+            className="min-h-touch min-w-8 cursor-pointer px-1 text-xl text-support hover:text-main">×</button>}
         </div>
         {open && (view==='setup' ? <ScheduleSetup {...props} onBusy={setBusy} monitor={setView}/>
           : view==='list' ? <SavedSchedules setSelected={setView}/>
-          : <Monitor schedule={view} back={()=>setView('list')}/>)}
+          : <Monitor key={view} onBusy={setBusy} schedule={view} back={()=>setView('list')}/>)}
       </div>
     </Dialog>
   </>

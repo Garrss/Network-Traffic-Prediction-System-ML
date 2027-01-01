@@ -73,8 +73,10 @@ export function TrafficHistory({ input, sequence, filename, unit }: {
             ? <span className={'w-[76%] rounded-t-sm ' + (i === 23 || i === active ? 'bg-prediction' : 'bg-support')}
               style={{ height: n / scale * 100 + '%' }} />
             : <span className="absolute bottom-0 text-highlight">×</span>}
-          {[0,6,12,18,23].includes(i) && <span className="absolute top-full mt-2 text-xs text-support">{hour(i)}</span>}
         </button>)}
+        {[0,6,12,18,23].map(i => <span key={'tick-'+i} aria-hidden="true"
+          className="absolute -translate-x-1/2 top-full mt-2 text-xs text-support"
+          style={{left:(i+0.5)/24*100+'%'}}>{hour(i)}</span>)}
       </div>
     </div>
   </section>

@@ -1,3 +1,4 @@
+import {sessionModel,sessionSource} from '../application/context'
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/app/DashboardLayout'
 import { Countdown } from '@/app/Feedback'
@@ -56,9 +57,9 @@ export function ScheduleActivity({session,back,compare,recovery,history,inspect}
     </header>
     <div className="flex justify-between items-center gap-2 mt-5">
       <h1 ref={title} tabIndex={-1} className="text-display max-sm:text-[1.5rem]">Schedule activity</h1>
-      <strong className="text-highlight"><span className="max-md:hidden">Historical replay</span><span className="md:hidden">Replay</span></strong>
+      <strong className="text-highlight"><span className="max-md:hidden">{sessionSource(session)}</span><span className="md:hidden">Replay</span></strong>
     </div>
-    <p className="text-support mt-2 mb-4">Institution {institution}　/　{source.xgbOnly?'XGBoost　/　1%':'Fusion 50/50　/　5%'} limit</p>
+    <p className="text-support mt-2 mb-4">Institution {institution}　/　{sessionModel(session)}　/　{source.xgbOnly?'1%':'5%'} limit</p>
     <div className="grid grid-cols-1 gap-4">
       <section className={panel+' p-4 md:p-5 md:min-h-41 max-md:min-h-64'}>
         <div className="flex justify-between items-center">
@@ -77,13 +78,13 @@ export function ScheduleActivity({session,back,compare,recovery,history,inspect}
             <p className="text-support">{ended?'Last target':checking||failed?'Current target':final?'Final target':'Next target'}</p>
             <strong className="block mt-2 md:text-base">{ended&&!count?'—':stamp(next)+' UTC'}</strong>
           </div>
-          {!checking && <button className="button-primary max-md:col-span-2 md:min-w-44" onClick={()=>{
+          {status==='waiting'?<a className="button-primary max-md:col-span-2" href="#prediction-playground?replay">Update CSV</a>:!checking && <button className="button-primary max-md:col-span-2 md:min-w-44" onClick={()=>{
             if(ended) replay()
             else if(failed) dispatch({type:'retry'})
             else dispatch({type:status==='running'?'pause':'resume',now:Date.now()})
           }}>{ended?'Replay':failed?'Retry':status==='running'?'Pause':'Resume'}</button>}
         </div>
-        <p className="md:hidden text-support mt-4">One historical hour per run.</p>
+        <p className="md:hidden text-support mt-4">One hour per run.</p>
       </section>
       <section className={panel+' p-4 md:p-5 grid gap-5'}>
         <div className="flex items-center justify-between">

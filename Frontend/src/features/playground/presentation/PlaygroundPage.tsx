@@ -1,3 +1,5 @@
+import { useSession } from '../../automation/presentation/SessionProvider'
+import { comparison } from '../../forecast/application/comparison'
 import { PredictionModes } from './PredictionModes'
 import { Summary, TrafficHistory } from './TrafficHistory'
 import { Dialog } from '@/app/Dialog'
@@ -80,13 +82,14 @@ function Preview({input}:{input: Input}) {
 }
 
 export default function PlaygroundPage({ query }: { query?: string }) {
+  const { session }=useSession()
   const params = new URLSearchParams(query)
   const institution = params.get('institution') ?? ''
   const hour = Number(params.get('target'))
   const fromChart = /^\d{1,9}$/.test(institution) && hour >= Date.parse('2024-06-02T22:00Z')
     && hour < Date.parse('2024-07-14T22:00Z') && hour % HOUR === 0
   const options = fromChart && !institutions.includes(institution) ? [institution, ...institutions] : institutions
-  const [showModes,setShowModes] = useState(false)
+  const [showModes,setShowModes] = useState(params.has('replay'))
   const [csv,setCsv] = useState(false)
   const [unit, setUnit] = useState<Unit>('MB')
   const [prediction, setPrediction] = useState<Prediction>()
@@ -133,6 +136,8 @@ export default function PlaygroundPage({ query }: { query?: string }) {
   const { data, status } = useRemote(load, 'historical traffic')
   const input = useMemo(() => csv ? file?.input : remote ? data?.input
     : Number.isFinite(target) ? historical(id,target) : undefined, [csv, file, remote, data, id, target])
+  const linked=!csv && session && !session.source.csv && session.institution===id ? session : undefined
+  const released=linked?comparison(linked).points.find(p=>p.time===target)?.actual:undefined
   const actual = remote ? data?.actual : input && !csv ? observed(input) : undefined
 
   async function upload(f:File) {
@@ -202,11 +207,12 @@ export default function PlaygroundPage({ query }: { query?: string }) {
         </select>
       </label>}
     </div>
-    {prediction && input ? <PredictionResult unit={unit} input={input} result={prediction} actual={actual} csv={csv} onNew={reset} />
+    {prediction && input ? <PredictionResult unit={unit} input={input} result={prediction} actual={linked?released:actual} csv={csv} onNew={reset} />
       : remote && status ? <>{status}<button className={secondary} onClick={() => editor.current?.showModal()}>Edit selection</button></>
       : input ? <Inference key={revision + ':' + (csv ? request.current : id + stamp)}
         input={input} actual={actual} csv={csv} filename={file?.name} unit={unit}
         onReplace={upload} onEdit={() => editor.current?.showModal()} onScenario={selectScenario} onView={setPrediction}
+        initialChoice={fromChart && hour===target && institution===id && !csv && params.get('model')==='XGBoost'?'XGBoost':'Auto'}
         simulateFailure={scenario === 'failure'} onRemove={() => { setFile(undefined); reset() }} />
       : csv ? <>
         <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -292,6 +298,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
 }
 
 interface InferenceProps {
+  initialChoice:Model
   input: Input
   csv: boolean
   filename?: string
@@ -305,12 +312,14 @@ interface InferenceProps {
   onRemove: () => void
 }
 
-function Inference({ onView, actual, input, csv, filename, unit, simulateFailure, onReplace, onEdit, onScenario, onRemove }: InferenceProps) {
+function Inference({ initialChoice,onView, actual, input, csv, filename, unit, simulateFailure, onReplace, onEdit, onScenario, onRemove }: InferenceProps) {
+  const {session}=useSession()
   const source = csv ? 'csv' : 'historical'
-  const check = validate(input, source)
+  // Both the historical API and CSV inference require the weekly observation.
+  const check = validate(input)
   const initialRun: Run = simulateFailure
     ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run inference.' }
-    : { status: 'ready', choice: 'Auto' }
+    : { status: 'ready', choice: initialChoice }
   const [run,dispatch] = useReducer(transition, initialRun)
   const { choice, status } = run
   const running = status === 'running'
@@ -351,7 +360,7 @@ function Inference({ onView, actual, input, csv, filename, unit, simulateFailure
     ['Required columns','9 / 9 matched'],
     ['Institution profile',check.profile===undefined?'Unknown':input.id+' found'],
     ['Hourly timestamps',input.rows.length+' unique'],
-    ['Weekly lag',Number.isFinite(check.weekly)?'Available':csv?'Missing':'Missing · trained default'],
+    ['Weekly lag',Number.isFinite(check.weekly)?'Available':'Missing'],
     ['Previous hour',check.previous?'Available':'Missing'],
     ['LSTM window',check.count+' / 24 hours'],
   ]
@@ -371,6 +380,8 @@ function Inference({ onView, actual, input, csv, filename, unit, simulateFailure
             {running ? 'Cancel' : result ? 'Run Again' : 'Run Inference'}
           </button>}
     </Summary>
+    {!csv && !session && ready && choice!=='LSTM ensemble' && <a className="button-secondary justify-self-start"
+      href={'#traffic-forecast?setup&institution='+input.id+'&target='+input.target+'&policy='+(choice==='XGBoost'?1:5)}>Open historical scheduling</a>}
     <div role="status" aria-atomic="true" className={result || status === 'cancelled' ? panel : 'sr-only'}>
       {result && <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-control text-highlight">Forecast ready · {(result.bytes/1e6).toFixed(3)} MB · {result.model}
