@@ -20,7 +20,7 @@ const server = await preview({ configFile: false, preview: { host: '127.0.0.1', 
 let browser
 try {
   browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: process.argv.includes("--touch"), reducedMotion: 'reduce' })
   page.setDefaultTimeout(8000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -32,13 +32,23 @@ try {
   const button = name => page.getByRole('button', { name, exact: true })
   const key = name => page.keyboard.press(name)
   const focused = async locator => assert.ok(await locator.evaluate(el => document.activeElement === el), String(locator))
-  const widths = [320, 375, 390, 430, 667, 768, 820, 1024, 1184, 1280, 1366, 1440, 1920]
+  const viewports = [
+    [320,568], [360,740], [375,667], [390,844], [430,932], [640,360], [667,375],
+    [767,900], [768,1024], [820,1180], [844,390], [1024,768], [1183,670], [1184,670],
+    [1280,720], [1366,768], [1440,1056], [1920,1080],
+  ]
   async function checkLayout() {
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 768 })
+    for (const [width,height] of viewports) {
+      await page.setViewportSize({ width, height })
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, page.url() + ' ' + width)
       assert.equal(await page.locator('nav:visible [aria-current=page]').count(), width >= 768 ? 1 : 0)
+      const clipped = await page.evaluate(() => {
+        const nodes = document.querySelectorAll('section,nav,fieldset,article,button.form-control,.button-primary,.button-secondary,.nav-item,main header')
+        return [...nodes].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth+2 && !el.closest('dialog:not([open])'))
+          .map(el=>[el.tagName,el.innerText.slice(0,36),el.scrollWidth-el.clientWidth])
+      })
+      assert.deepEqual(clipped,[],page.url()+' '+width+' '+JSON.stringify(clipped))
       if (width === 1440) assert.equal((await page.locator('aside').boundingBox()).width, 226)
       assert.deepEqual(await page.locator('.button-primary:visible, .button-secondary:visible, .nav-item:visible').evaluateAll(
         nodes => nodes.filter(el => el.offsetHeight < 44).map(el => el.textContent)), [])
@@ -75,22 +85,39 @@ try {
   await focused(target)
   await checkLayout()
   await page.setViewportSize({ width: 320, height: 640 })
-  await button('Menu').click()
+  if (process.argv.includes('--touch')) await button('Menu').tap()
+  else await button('Menu').click()
   await focused(button('Close'))
   await key('Shift+Tab')
   await focused(page.getByRole('link', { name: 'Prediction Playground' }))
   await page.getByRole('link', { name: 'Model Evaluation' }).click()
-  await button('Metric definitions').waitFor()
+  await button('Guide').waitFor()
   await focused(page.locator('h1'))
-  await button('Metric definitions').click()
+  await button('Guide').click()
   await key('Escape')
-  await focused(button('Metric definitions'))
+  await page.waitForFunction(() => document.activeElement?.matches('button') && document.activeElement.textContent.includes('Guide'))
+  await focused(button('Guide'))
   await checkLayout()
   await page.getByRole('link', { name: 'Bandwidth Simulation' }).click()
   await page.getByRole('button', { name: /^View .* policy$/ }).first().focus()
   await page.getByRole('tooltip').waitFor()
   await key('Escape')
   assert.equal(await page.getByRole('tooltip').count(), 0)
+  await checkLayout()
+  await button('Interactive Simulation').click()
+  await button('Create session').waitFor()
+  await checkLayout()
+  await button('Examples').click()
+  await button('Paused').click()
+  await button('Resume').waitFor()
+  if (process.argv.includes('--touch')) {
+    await page.setViewportSize({width:320,height:568})
+    await button('Step 1 hour').tap()
+    await page.getByText('13 / 24 h').waitFor()
+    await button('Cancel session').tap()
+    await button('Keep session').tap()
+    await button('Resume').waitFor()
+  }
   await checkLayout()
   await page.getByRole('link', { name: 'Prediction Playground' }).click()
   const view = () => button('View prediction result').click()

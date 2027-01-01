@@ -1,7 +1,3 @@
-import { Dialog } from '@/app/Dialog'
-import { Icon } from '@/app/Icon'
-import { useRef } from 'react'
-
 const definitions = [
   ['MAE', 'Mean absolute error in GB per target.'],
   ['RMSE', 'Root mean squared error penalizes large misses more.'],
@@ -11,33 +7,19 @@ const definitions = [
   ['Busy shortfall', 'Total GB above the forecast during busy hours.'],
 ]
 
-export function MetricDefinitions() {
-  const dialog = useRef<HTMLDialogElement>(null)
-  return (
-    <>
-      <button className="button-secondary"
-        aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-        <Icon name="info" />
-        Metric definitions
-      </button>
-      <Dialog ref={dialog} aria-labelledby="definitions-title"
-        className="m-auto w-[min(35rem,92%)] rounded-panel border border-highlight/30 bg-panel px-5 pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 pt-2">
-          <h2 className="text-subtitle" id="definitions-title">How to read the scores</h2>
-          <form method="dialog" className="text-highlight">
-            <span className="mr-2">Shared Test ·</span>
-            <button className="min-h-touch cursor-pointer hover:underline"><span aria-hidden="true">[X] </span>Close</button>
-          </form>
-        </div>
-        <dl>
-          {definitions.map(([name, detail]) => (
-            <div key={name} className="grid gap-1 border-t border-main/15 py-2 sm:grid-cols-[120px_1fr]">
-              <dt className="font-bold text-highlight">{name}</dt><dd>{detail}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-2 text-support">Negative bias means the model underpredicts traffic overall.</p>
-      </Dialog>
-    </>
-  )
+export function MetricDefinitions({ operational }: { operational: boolean }) {
+  const context = operational
+    ? ['Test population', 'Includes targets with incomplete histories. Fusion uses XGBoost when the previous 24 hours are incomplete.']
+    : ['Test population', 'All six forecasts use identical targets with complete 24-hour histories.']
+  const note = operational
+    ? ['Coverage comparison', 'Compare scores within this population. Shared Test excludes fallback targets.']
+    : ['Paired comparisons', 'Paired intervals compare Fusion and each reference on the same days. Negative differences favor Fusion.']
+  return <section className="panel border border-main/10">
+    <h2 className="text-subtitle">How to read the scores</h2>
+    <dl className="mt-3 divide-y divide-main/10">
+      {[context,...definitions,note].map(([name,detail]) => <div key={name} className="grid gap-1 py-3 md:grid-cols-[12rem_1fr]">
+        <dt className="font-bold text-highlight">{name}</dt><dd className="text-support">{detail}</dd>
+      </div>)}
+    </dl>
+  </section>
 }

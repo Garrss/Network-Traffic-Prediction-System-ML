@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { LoadingPanel } from './PageState'
+import { LoadingPanel, RecoveryPanel } from './PageState'
 
 export async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + path, { signal })
@@ -27,10 +27,7 @@ export function useRemote<T>(load: Loader<T>, label: string) {
   const retry = () => setAttempt(n => n + 1)
   if (result.data === undefined) return {
     retry,
-    status: <section role="alert" className="panel flex flex-wrap items-center justify-between gap-3">
-      Could not load {label}.
-      <button className="button-primary" onClick={retry}>Retry</button>
-    </section>,
+    status: <RecoveryPanel title={`Could not load ${label}.`} retry={retry} />,
   }
   return { data: result.data }
 }

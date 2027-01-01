@@ -1,3 +1,4 @@
+import { RecoveryPanel } from '@/app/PageState'
 import { useEffect, useRef, useState } from 'react'
 import type { HourlyForecast } from '../domain/forecast'
 import { amount, date, HOUR, interval, time, type Point, type Unit } from '../application/replay'
@@ -17,18 +18,18 @@ export function Metric({ label, unit, bytes, note, primary }: {
   </article>
 }
 
-export function History({points, unit}: {points: Point[]; unit: Unit}) {
+export function History({points, unit, full}: {points: Point[]; unit: Unit; full?: boolean}) {
   return <section className="panel border border-main/10">
     <div className="mb-3 flex items-center justify-between">
-      <h2 className="text-subtitle">Recent target hours</h2><span className="text-caption text-support">{unit}</span>
+      <h2 className="text-subtitle">{full ? 'Demo history' : 'Recent target hours'}</h2><span className="text-caption text-support">{unit}</span>
     </div>
     <table className="w-full table-fixed text-right text-xs tabular-nums @min-[30rem]:text-body">
       <thead className="text-support"><tr>
         {['CEST','Observed','Forecast','Baseline'].map(key =>
           <th key={key} className="py-2 first:w-[18%] first:text-left">{key}</th>)}
       </tr></thead>
-      <tbody>{points.slice(-3).reverse().map((point,i) => <tr key={point.ms} className="border-t border-main/10">
-        <th scope="row" className="py-3 text-left font-medium">{time(point.ms)}</th>
+      <tbody>{points.slice(full ? 0 : -3).reverse().map((point,i) => <tr key={point.ms} className="border-t border-main/10">
+        <th scope="row" className="py-3 text-left font-medium">{full && <span className="block text-xs text-support">{date(point.ms).slice(0,-5)}</span>}{time(point.ms)}</th>
         {(['observed','predicted','previous'] as const).map(key =>
           <td key={key} className={'break-all ' + (key === 'predicted' ? 'text-highlight' : 'text-support')}>
             {point[key] !== undefined ? amount(point[key],unit) : !i && key === 'observed' ? 'Hidden' : '—'}
@@ -43,7 +44,7 @@ export function Details({row, model, target, unit, onClose, playground}: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({preventScroll:true}); window.scrollTo(0,0) }, [])
-  const fallback = row.lstmBytes === null
+  const fallback = row.lstmBytes === null || model === 'XGBoost'
   const components = [
     ['XGBoost · ' + (fallback ? '100%' : '50%'), row.xgbBytes],
     [fallback ? 'LSTM ensemble' : 'LSTM ensemble · 50%', row.lstmBytes],
@@ -56,7 +57,7 @@ export function Details({row, model, target, unit, onClose, playground}: {
     <dl>{components.map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2 border-t border-main/10 py-4">
       <dt className="text-support">{label}</dt><dd>{value == null ? 'Unavailable' : amount(value,unit) + ' ' + unit}</dd>
     </div>)}</dl>
-    <p>{fallback ? 'LSTM needs 24 consecutive hours.' : 'GRU has no weight in the Fusion forecast.'}</p>
+    <p>{model === 'XGBoost' ? 'Only XGBoost contributes to this forecast.' : fallback ? 'LSTM needs 24 consecutive hours.' : 'GRU has no weight in the Fusion forecast.'}</p>
     <p className="text-support">Actual hidden until {time(target+HOUR)} CEST.</p>
     <div className="flex flex-wrap gap-3">
       <button className="form-control min-w-24 cursor-pointer" onClick={onClose}>Close</button>
@@ -118,13 +119,10 @@ export function ReplayStatus({retry, missing, onAlternative, alternative='Edit f
     <h2 className="text-subtitle">Loading forecasts…</h2>
     {[85,60,95,70].map(width=><div key={width} style={{width:width+'%'}} className="h-4 rounded-control bg-main/10 motion-safe:animate-pulse" />)}
   </section>
-  return <section role="alert" className="panel grid gap-4 border border-main/10">
-    <h2 className="text-subtitle">{missing !== undefined ? 'No forecast for this hour' : 'Forecasts unavailable'}</h2>
-    <p className="text-support">{missing !== undefined ? 'No data for ' + interval(missing) + '. Choose another target hour.'
-      : 'The forecast service did not respond.' + (alternative === 'Edit filters' ? ' Your settings are still available.' : '')}</p>
-    <div className="flex flex-wrap gap-3">
-      <button className="button-primary" onClick={retry}>{missing !== undefined ? 'Reset filters' : 'Retry'}</button>
-      <button className="form-control cursor-pointer" onClick={onAlternative}>{alternative}</button>
-    </div>
-  </section>
+  return <RecoveryPanel title={missing !== undefined ? 'No forecast for this hour' : 'Forecasts unavailable'}
+    retry={retry} retryLabel={missing !== undefined ? 'Reset filters' : 'Retry'}
+    alternative={onAlternative && <button className="form-control cursor-pointer" onClick={onAlternative}>{alternative}</button>}>
+    {missing !== undefined ? 'No data for ' + interval(missing) + '. Choose another target hour.'
+      : 'The forecast service did not respond.' + (alternative === 'Edit filters' ? ' Your settings are still available.' : '')}
+  </RecoveryPanel>
 }

@@ -26,7 +26,7 @@ function checkContrast(a: string, b: string, minimum: number) {
 
 test('kontras teks memenuhi target 4.5:1 pada tema CESNET', () => {
   for (const surface of ['page', 'sidebar', 'panel', 'input', 'selected']) {
-    for (const text of ['main', 'support', 'highlight']) checkContrast(text, surface, 4.5)
+    for (const text of ['main', 'support', 'highlight', 'info', 'success', 'warning', 'danger']) checkContrast(text, surface, 4.5)
   }
   checkContrast('inverse', 'action', 4.5)
   checkContrast('inverse', 'action-hover', 4.5)

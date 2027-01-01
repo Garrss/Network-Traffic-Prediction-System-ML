@@ -1,3 +1,4 @@
+import { PredictionModes } from './PredictionModes'
 import { Summary, TrafficHistory } from './TrafficHistory'
 import { Dialog } from '@/app/Dialog'
 import { PredictionResult, type Unit } from './PredictionResult'
@@ -85,6 +86,7 @@ export default function PlaygroundPage({ query }: { query?: string }) {
   const fromChart = /^\d{1,9}$/.test(institution) && hour >= Date.parse('2024-06-02T22:00Z')
     && hour < Date.parse('2024-07-14T22:00Z') && hour % HOUR === 0
   const options = fromChart && !institutions.includes(institution) ? [institution, ...institutions] : institutions
+  const [showModes,setShowModes] = useState(false)
   const [csv,setCsv] = useState(false)
   const [unit, setUnit] = useState<Unit>('MB')
   const [prediction, setPrediction] = useState<Prediction>()
@@ -190,6 +192,8 @@ export default function PlaygroundPage({ query }: { query?: string }) {
             {label}
           </button>)}
       </div>
+      <button className="button-primary" onClick={()=>setShowModes(true)}>Prediction modes</button>
+      {showModes && <PredictionModes existing={csv?file:undefined} close={()=>setShowModes(false)} history={()=>{setShowModes(false);switchSource(false)}}/>}
       {(!csv || input) && <label className="flex items-center gap-2 text-caption text-support max-md:order-last max-md:justify-between">
         <span className="md:hidden">Forecast unit</span>
         <span className="max-md:hidden">1-hour forecast　/　{unit === 'Mbps' ? 'Average' : 'Decimal'}</span>
@@ -369,7 +373,7 @@ function Inference({ onView, actual, input, csv, filename, unit, simulateFailure
     </Summary>
     <div role="status" aria-atomic="true" className={result || status === 'cancelled' ? panel : 'sr-only'}>
       {result && <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-control text-highlight">Forecast ready · {result.model}
+        <p className="text-control text-highlight">Forecast ready · {(result.bytes/1e6).toFixed(3)} MB · {result.model}
           {!Number.isFinite(check.weekly) && result.model !== 'LSTM ensemble' && ' · The weekly value was missing. XGBoost used its trained default.'}
         </p>
         <button className="button-primary" onClick={() => onView(result)}>View prediction result</button>

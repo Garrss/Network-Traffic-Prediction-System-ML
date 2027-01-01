@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { Component, type ReactNode } from 'react'
 
 export function LoadingPanel({ label }: { label: string }) {
@@ -7,12 +8,32 @@ export function LoadingPanel({ label }: { label: string }) {
   </div>
 }
 
-export function PageNotice({ title, children }: { title: string; children: ReactNode }) {
-  return <section role="alert" className="panel border border-highlight/30">
-    <h2 className="text-subtitle text-highlight">{title}</h2>
-    <p className="my-3 text-support">{children}</p>
-    <button className="button-primary" onClick={() => window.location.reload()}>Reload page</button>
+export function RecoveryPanel({ title, children, retry, retryLabel = 'Retry', alternative }: {
+  title: string
+  children?: ReactNode
+  retry: () => void
+  retryLabel?: string
+  alternative?: ReactNode
+}) {
+  return <section className="feedback-card flex-wrap items-center justify-between">
+    <div role="alert" className="flex min-w-0 items-start gap-2">
+      <span className="mt-1 text-danger"><Icon name="info" /></span>
+      <div>
+        <h2 className="text-control">{title}</h2>
+        {children && <p className="mt-1 text-support">{children}</p>}
+      </div>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="button-primary" onClick={retry}>{retryLabel}</button>
+      {alternative}
+    </div>
   </section>
+}
+
+export function PageNotice({ title, children }: { title: string; children: ReactNode }) {
+  return <RecoveryPanel title={title} retryLabel="Reload page" retry={() => window.location.reload()}>
+    {children}
+  </RecoveryPanel>
 }
 
 export class PageBoundary extends Component<{ title: string; children: ReactNode }> {

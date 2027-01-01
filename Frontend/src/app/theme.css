@@ -1,4 +1,4 @@
-/* CESNET · Design System v1.1 */
+/* CESNET · Design System v1.2 */
 @theme static {
   --breakpoint-desktop: 87.5rem;
   --breakpoint-sidebar: 74rem;
@@ -16,6 +16,17 @@
   --color-action: #ce3704;
   --color-action-hover: #b83103;
   --color-prediction: #ff5724;
+
+  --color-success: #83dfb1;
+  --color-warning: #ffd184;
+  --color-danger: #ffaaa4;
+  --color-info: #9ecaff;
+  --color-divider: #413b39;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.125rem;
+  --text-label--font-weight: 700;
+  --spacing-gutter: clamp(.75rem, 2.2vw, 2rem);
+  --spacing-stack: clamp(.75rem, 1.5dvh, 1.125rem);
 
   --font-sans: "DM Sans", system-ui, sans-serif;
   --text-brand: 0.625rem;

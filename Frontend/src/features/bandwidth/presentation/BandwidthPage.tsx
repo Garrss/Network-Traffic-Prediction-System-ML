@@ -1,5 +1,5 @@
 import { Dialog } from '@/app/Dialog'
-import { AllocationDialog } from './AllocationDialog'
+import { Allocation } from './Allocation'
 import { PageNotice } from '@/app/PageState'
 import { Icon } from '@/app/Icon'
 import { useEffect, useRef, useState } from 'react'
@@ -23,7 +23,7 @@ function Options<T extends string | number>({ title, options, value, onChange }:
       <div className="flex flex-wrap gap-1.5 max-md:flex-1">
         {options.map(([key, label]) => (
           <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)}
-            className="min-h-touch min-w-14 cursor-pointer rounded-control border border-line-control bg-input px-3 text-control hover:bg-main/15 aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-inverse max-md:grow md:min-w-[70px] md:px-6">
+            className="min-h-touch min-w-14 cursor-pointer rounded-control border border-line-control bg-input px-3 text-control hover:bg-main/15 aria-pressed:border-action aria-pressed:bg-selected aria-pressed:text-highlight max-md:grow md:min-w-[70px] md:px-6">
             {label}
           </button>
         ))}
@@ -40,7 +40,7 @@ function Calibration({ scenario, winner }: { scenario: Scenario; winner: Policy 
   const { calibration, validation, limit } = scenario
   const feasible = calibration <= limit
   return (
-    <section className="grid flex-1 grid-cols-2 gap-2 min-[370px]:max-md:grid-cols-6 min-[370px]:max-md:[&>div]:col-span-2 min-[370px]:max-md:[&>div:nth-child(-n+2)]:col-span-3 rounded-card border border-highlight/15 bg-selected/40 px-4 py-1 text-caption text-support md:grid-cols-[1.1fr_1.8fr_1fr_1fr_1.1fr] md:divide-x md:divide-main/15">
+    <section className="grid flex-1 grid-cols-2 gap-2 min-[370px]:max-md:grid-cols-6 min-[370px]:max-md:[&>div]:col-span-2 min-[370px]:max-md:[&>div:nth-child(-n+2)]:col-span-3 rounded-card border border-highlight/15 bg-selected/70 px-4 py-4 text-caption text-support md:grid-cols-[1.1fr_1.8fr_1fr_1fr_1.1fr] md:divide-x md:[&>div]:px-2 md:divide-main/15">
       <div>Calibration winner<p className="mt-1 text-subtitle text-highlight">{name(winner.policy)}</p></div>
       <div>Feasibility
         <p className="mt-1 text-control text-main">{feasible ? 'Met the 5% limit' : 'No candidate met 1%'}</p>
@@ -63,7 +63,7 @@ function Metrics({ scenario, fusion, winner, differencePP }: ReturnType<typeof s
   ]
   return (
     <section aria-live="polite">
-      <div className="mb-1.5 flex flex-wrap items-center gap-x-6 gap-y-1">
+      <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1">
         <h2 className="border-l-4 border-action pl-2 text-subtitle">Fusion Policy Performance</h2>
         <strong className="text-highlight">{fusion === winner ? 'Fusion won calibration' : 'Comparison only / XGBoost won calibration'}</strong>
         <span className="text-caption text-support sm:ml-auto">{scenario.population === 'shared' ? 'Shared' : 'Operational'} Test · {scenario.limit * 100}% limit</span>
@@ -72,9 +72,9 @@ function Metrics({ scenario, fusion, winner, differencePP }: ReturnType<typeof s
         Calibration uses validation data. On the {scenario.population} test, Fusion reached {rate(fusion.rate)}
         {' '}against a {scenario.limit * 100}% target ({Math.abs(differencePP).toFixed(3)} percentage points {differencePP > 0 ? 'above' : differencePP < 0 ? 'below' : 'from target'}).
       </p>
-      <dl className="grid gap-2 min-[360px]:grid-cols-2 md:grid-cols-4">
+      <dl className="grid gap-3 min-[360px]:grid-cols-2 md:grid-cols-4">
         {values.map(([title, value, note], index) => (
-          <div data-primary={index === 0} className={index === 0 ? "metric-card text-highlight" : "metric-card text-support"} key={title}>
+          <div data-primary={index === 0} className={index === 0 ? "metric-card py-4 text-highlight" : "metric-card py-4 text-support"} key={title}>
             <dt className="text-control">{title}</dt>
             <dd className={`text-subtitle tabular-nums xl:text-metric ${index ? 'text-main' : ''}`}>{value}</dd>
             <dd className="text-caption">{note}</dd>
@@ -88,6 +88,9 @@ function Metrics({ scenario, fusion, winner, differencePP }: ReturnType<typeof s
 type DialogContent = 'scope' | 'definitions' | 'values' | Policy
 
 interface Props {
+  interactive: boolean
+  header: HTMLDivElement | null
+  onPopulation: (population:Population)=>void
   report: Report
   population: Population
   mode: Mode
@@ -96,6 +99,7 @@ interface Props {
 
 export function BandwidthPage(props: Props) {
   const { report, population, mode } = props
+  if (props.interactive) return <Allocation {...props} />
   const available = mode === 'matched'
     ? [0.01, 0.05].every(limit => report.matched.some(row => row.limit === limit && row.policy === 'fusion'))
     : report.scenarios.some(item => item.population === population && item.limit === mode && item.rows.length)
@@ -103,7 +107,7 @@ export function BandwidthPage(props: Props) {
   return <Simulation {...props} />
 }
 
-function Simulation({ report, population, mode, onChange }: Props) {
+function Simulation({ report, population, mode, onChange, onPopulation }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [content, setContent] = useState<DialogContent>('scope')
   const matched = mode === 'matched'
@@ -125,10 +129,10 @@ function Simulation({ report, population, mode, onChange }: Props) {
 
   const scope = <button className="button-secondary" onClick={() => open('scope')}><Icon name="info" />Simulation scope</button>
   return (
-    <div className={`grid min-w-0 grid-cols-1 ${matched ? 'gap-[var(--panel-gap)]' : 'gap-2.5 xl:gap-1.5'}`}>
+    <div className={`grid min-w-0 grid-cols-1 ${matched ? 'gap-[var(--panel-gap)]' : 'gap-4'}`}>
       <div className="panel flex flex-wrap items-center justify-between gap-2 py-2">
         <Options<Mode> title="Congestion Limit" value={mode} onChange={onChange} options={[[.01, '1%'], [.05, '5%'], ['matched', 'Matched Waste']]} />
-        {!matched && <AllocationDialog scenario={scenario} />}
+        {!matched && <PopulationSelector value={population} onChange={onPopulation} />}
         <div className="text-support max-md:text-caption xl:text-right">
           {matched ? 'Exploratory analysis / Shared test / ' + gb(scenario.targets) + ' institution-hours' : <>
             <strong className="text-main">{gb(scenario.targets)} institution-hours / {gb(scenario.busyTargets)} busy-hour targets</strong>

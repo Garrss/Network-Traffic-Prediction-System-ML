@@ -7,7 +7,7 @@ import { gb, name, rate } from './format'
 // Label anchors are separate from the measured coordinates of clustered policies.
 const anchors: Record<string, [number, number, number, number]> = {
   persistence: [30, 8, 39, 8], static: [30, 22, 70, 26],
-  lstm: [30, 36, 39, 33], xgboost: [30, 60, 18, 84],
+  lstm: [30, 36, 39, 33], xgboost: [30, 60, 15, 72],
   hybrid: [58, 55, 53, 93], fusion_floor: [79, 69, 55, 72],
   fusion: [66, 91, 54, 53],
 }
@@ -34,7 +34,7 @@ export function Scatter({ scenario, onSelect, onCompare }: ChartProps & { onComp
         </button>
       </div>
       <div className="mt-2 text-caption text-support desktop:mt-0">Waste (GB)</div>
-      <div className="relative mt-4 mr-4 mb-6 ml-11 h-56 text-xs sm:h-40 desktop:h-36">
+      <div className="relative mt-4 mr-4 mb-6 ml-11 h-56 text-xs sm:h-48">
         {[0, 1, 2, 3, 4].map(i => (
           <div key={i} className="absolute w-full border-t border-main/10" style={{ top: i * 25 + '%' }}>
             <span className="absolute right-full -translate-y-1/2 pr-1 text-support">{(1.8 - (tight ? .1 : .25) * i).toFixed(2)}M</span>

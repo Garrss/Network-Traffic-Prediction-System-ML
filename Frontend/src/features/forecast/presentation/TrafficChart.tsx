@@ -9,6 +9,7 @@ const series = [
 ] as const
 
 interface Props {
+  xgbOnly?: boolean
   onNext?: () => void
   onFilters: () => void
   points: Point[]
@@ -16,7 +17,7 @@ interface Props {
   onDetails: () => void
 }
 
-export function TrafficChart({ onNext, onFilters, points, unit, onDetails }: Props) {
+export function TrafficChart({ xgbOnly, onNext, onFilters, points, unit, onDetails }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 900, height: 264 })
   const [hover, setHover] = useState<number>()
@@ -126,7 +127,7 @@ export function TrafficChart({ onNext, onFilters, points, unit, onDetails }: Pro
         {selected && (
           <ChartTooltip id="traffic-tip" onDismiss={dismiss} className="top-1 w-56 border-highlight/70"
             style={pinned || hover! <= 4 ? { right: '5%' } : { left: '5%' }}>
-            <strong className="text-highlight">{time(selected.ms)} CEST / {selected.predicted === undefined ? 'Missing' : selected.fallback ? 'XGBoost' : 'Fusion'}</strong>
+            <strong className="text-highlight">{time(selected.ms)} CEST / {selected.predicted === undefined ? 'Missing' : xgbOnly || selected.fallback ? 'XGBoost' : 'Fusion'}</strong>
             {(['predicted','previous','observed'] as const).map(key => {
               const value = selected[key]
               return <div key={key} className="mt-1 flex justify-between gap-3 text-support">

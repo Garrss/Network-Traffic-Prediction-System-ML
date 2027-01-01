@@ -1,3 +1,6 @@
+import { DynamicForecast } from './DynamicForecast'
+import { useSession } from '@/features/automation/presentation/SessionProvider'
+import { ReplayControls } from '@/features/automation/presentation/ReplayControls'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@/app/Icon'
@@ -14,23 +17,27 @@ const utc = (ms: number) => new Date(ms).toISOString().slice(11, 16)
 type Header = { header: HTMLDivElement | null }
 
 export function ForecastPage({ header }: Header) {
-  const [saved, setSaved] = useState(false)
+  const { session } = useSession()
+  const [saved, setSaved] = useState(session?.source.saved ?? false)
   const { data, retry } = useRemote(saved ? savedCatalogue : loadCatalogue, 'forecast catalogue')
-  if (!data) return <ReplayStatus retry={retry} onAlternative={() => setSaved(!saved)}
+  if (!data && !session) return <ReplayStatus retry={retry} onAlternative={() => setSaved(!saved)}
     alternative={saved ? 'Connect to service' : 'Open saved replay'} />
-  return <Replay header={header} info={data} saved={saved} reconnect={() => setSaved(false)} />
+  return <Replay header={header} info={session?.source.catalogue ?? data!} saved={saved} reconnect={() => setSaved(false)} />
 }
 
 function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; saved: boolean; reconnect: () => void }) {
+  const {session, dispatch} = useSession()
   const institutions = useMemo(() => info.institutions.map(String), [info])
   const hours = useMemo(() => info.hours.map(Date.parse).sort((a,b) => a-b), [info])
   const defaults = {
     id: institutions.includes('241') ? '241' : institutions[0]!,
     target: hours.includes(initial) ? initial : hours[0]!,
   }
-  const [selection, setSelection] = useState<Selection>(defaults)
+  const [manual, setSelection] = useState<Selection>(() => session ? {id: session.institution, target: session.target} : defaults)
+  const selection: Selection = session ? {id: session.institution, target: session.target} : manual
   const { id, target, example } = selection
   const [unit, setUnit] = useState<Unit>('GB')
+  const [setup,setSetup] = useState(false)
   const [filters, setFilters] = useState(false)
   const [details, setDetails] = useState(false)
   const [revealed, setRevealed] = useState(false)
@@ -39,18 +46,19 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
   const opener = useRef('[data-details]')
   const load = useMemo(() => saved ? savedForecasts(id) : forecastsFor(id), [id, saved])
   const { data, retry } = useRemote(load, 'forecasts')
-  const series = useMemo(() => indexForecasts(data ?? []).institutions.get(id) ?? new Map<number, HourlyForecast>(), [data, id])
+  const loaded = useMemo(() => indexForecasts(data ?? []).institutions.get(id) ?? new Map<number, HourlyForecast>(), [data, id])
+  const series = session?.source.series ?? loaded
   const current = series.get(target)
   const points = replayWindow(series, target, revealed)
   if (example === 'gap') {
     const gap = points[3]!
     points[3] = { ...gap, predicted: undefined, previous: undefined, observed: undefined }
   }
-  const model = current?.lstmBytes === null ? 'XGBoost Fallback' : 'Fusion 50/50'
+  const model = session?.source.xgbOnly ? 'XGBoost' : current?.lstmBytes === null ? 'XGBoost Fallback' : 'Fusion 50/50'
   const last = hours.at(-1)!
   const next = target + HOUR
   const playground = '#prediction-playground?institution=' + encodeURIComponent(id) + '&target=' + target
-  const failed = example === 'error' || !!retry
+  const failed = !session && (example === 'error' || !!retry)
   const available = !!current && !failed
 
   function choose(nextSelection: Selection, from?: number) {
@@ -83,6 +91,7 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
   }
 
   useEffect(() => {
+    if (session) return
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat
         || document.querySelector('dialog[open]')) return
@@ -96,7 +105,13 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [filters, details, available, revealed])
+  }, [filters, details, available, revealed, session])
+
+  if (session) return <DynamicForecast session={session} exit={(openSetup) => {
+    setSetup(openSetup)
+    choose({id,target:target-Math.max(0,session.history.length-1)*HOUR})
+    dispatch({type:'clear'})
+  }} />
 
   const advance = () => {
     setRevealed(!revealed)
@@ -110,7 +125,7 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
     <div id="forecast-content" className="forecast grid min-w-0 grid-cols-1 gap-4 desktop:[&_.panel]:py-3">
       {saved && <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-highlight">
         Saved replay · Local dataset
-        <button className="cursor-pointer underline" onClick={reconnect}>Reconnect to service</button>
+        {<button className="cursor-pointer underline" onClick={reconnect}>Reconnect to service</button>}
       </div>}
       <section aria-label="Replay settings" className="panel flex flex-wrap items-center justify-between gap-2 border border-main/10 md:py-3">
         <div>
@@ -124,6 +139,9 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
           </button>)}
         </div>
       </section>
+      {available && !filters && !example && !revealed && !details &&
+        <ReplayControls source={{ saved, catalogue: info, series }} institution={id} target={target}
+          schedule={<AutomaticDialog autoOpen={setup} onOpened={() => setSetup(false)} id={id} target={target} last={last} saved={saved} catalogue={info} />} />}
       {filters ? <ReplayFilters selection={selection} institutions={institutions} hours={hours} choose={choose} />
         : failed ? <ReplayStatus retry={() => { if (retry) retry(); choose({id,target}) }} onAlternative={toggleFilters} />
         : !data ? <ReplayStatus />
@@ -142,9 +160,9 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
               <strong className="text-subtitle text-highlight">{model}</strong>
               <p className="mt-1 text-support">{example === 'gap' ? 'Example · Missing hour' : current.lstmBytes === null ? 'Incomplete 24h history' : '24/24 hours available'}</p>
             </div>
-            <button className="button-primary justify-self-start px-6 @min-[39rem]:mt-4" onClick={advance}>
+            {!session && <button className="button-primary justify-self-start px-6 @min-[39rem]:mt-4" onClick={advance}>
               {revealed ? 'Restart replay' : 'Advance 1 hour'}
-            </button>
+            </button>}
           </section>
           <section aria-label="Forecast metrics" className="grid grid-cols-2 gap-3 @min-[36rem]:grid-cols-3">
             <Metric primary label="Forecast" unit={unit} bytes={current.predictedBytes}
@@ -164,7 +182,7 @@ function Replay({ info, header, saved, reconnect }: Header & { info: Catalogue; 
         <span>CESNET-TimeSeries24　/　Historical replay</span>
         <div className="flex flex-wrap items-center gap-3">
           {available && <a className="inline-flex min-h-touch items-center text-control text-highlight hover:underline" href={playground}>Open in Playground</a>}
-          {!saved && <AutomaticDialog id={id} target={target} last={last} />}
+
         </div>
       </footer>
     </div>
