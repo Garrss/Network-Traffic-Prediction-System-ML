@@ -155,8 +155,7 @@ def advance(request, repo, record, command):
     for index in range(count):
         target = start + index * HOUR
         if payload.source == "inference":
-            missing = next((reason for lag, reason in ((0, "missing_target"), (1, "missing_previous"),
-                                                       (168, "missing_weekly"))
+            missing = next((reason for lag, reason in ((0, "missing_target"), (1, "missing_previous"))
                             if target-lag*HOUR not in raw), None)
             if missing:
                 skip(target, missing)
