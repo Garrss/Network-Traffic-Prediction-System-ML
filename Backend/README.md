@@ -425,9 +425,55 @@ Invoke-RestMethod "$api/$($job.id)/control" -Method Post -ContentType 'applicati
 | POST /automatic/{id}/control | Kirim action dan revision dari detail terbaru |
 | GET /automatic/{id}/runs/{run_id}/explanation | Baca kontribusi fitur XAI yang disimpan saat prediksi dibuat |
 
-Durasi 1, 24, 48 atau 72 jam harus muat seluruhnya di split uji. Gunakan timestamp tepat pada batas jam dengan zona waktu. nextTarget adalah jam data penelitian. nextRunAt adalah waktu eksekusi server, dikirim dalam UTC. Interval antara 5 dan 3.600 detik dihitung setelah pekerjaan selesai. Setiap POST pembuatan menghasilkan jadwal tersendiri, walaupun parameternya sama.
+Durasi 1, 24, 48 atau 72 jam harus muat seluruhnya di split uji. Gunakan timestamp tepat pada batas jam dengan zona waktu. nextTarget adalah jam data penelitian. nextRunAt adalah waktu eksekusi server, dikirim dalam UTC. Interval antara 5 dan 3.600 detik dihitung setelah pekerjaan selesai. Tanpa request_id, setiap POST pembuatan menghasilkan jadwal tersendiri.
 
 - Pilih auto_start false untuk membuat jadwal paused. Gunakan run_now dari paused atau failed untuk menjalankan satu jam. Gunakan resume untuk mengaktifkan worker segera, pause untuk menjeda jadwal running dan cancel untuk berhenti permanen. Hasil yang sudah diproses tetap tersedia.
 - Worker dan perintah pengguna mengunci baris jadwal. HTTP 409 menandakan revision sudah berubah atau transisi tidak sah. Baca ulang detail sebelum mengirim perintah berikutnya. Jam dengan lag satu jam yang hilang dicatat di skipped. Kegagalan proses membuat status failed tanpa mengonsumsi jam target. Periksa error sebelum mencoba lagi.
 - Batas kongesti 5% memakai Fusion dengan fallback XGBoost. Batas 1% memakai XGBoost secara langsung. Penjelasan mengikuti model yang dipakai untuk reservasi. Hanya observasi sebelum target yang dipakai. Hasil prediksi, alokasi dan XAI disimpan dalam transaksi yang sama dengan pembaruan progres.
 - Impor [koleksi Automatic Prediction](CESNET-Automatic.postman_collection.json). Satu iterasi berurutan berisi 13 request dan 26 pemeriksaan. Tiga jadwal akan tersimpan. Request 11 membuat jadwal otomatis satu jam. Ulangi request 12 hingga status completed jika worker masih berjalan.
+
+### Integrasi v1.2 tahap 1 — Observasi jadwal server
+
+`GET /api/v1/automatic/{id}` dan respons kontrol menyertakan `observationsReceived`, `nextObservationAt` dan status pada setiap run. Gunakan pasangan ID jadwal dan run serta `hourStart` UTC untuk mencocokkan hasil. `observedHours24` tetap menyatakan jumlah jam input model.
+
+| observationStatus | observedBytes | Arti |
+|---|---|---|
+| pending | tidak dikirim | Target belum ditutup |
+| available | angka termasuk nol | Pasangan prediksi dan observasi sah |
+| missing | null | Target sudah ditutup, baris trafik tidak ada |
+| cancelled | tidak dikirim | Jadwal dibatalkan sebelum jam ini ditutup |
+| unavailable | tidak dikirim | Cache gagal dibaca, coba GET kembali |
+
+Jam T ditutup ketika langkah T+1 berhasil diproses, termasuk langkah yang masuk `skipped`. Pause atau kegagalan tidak memajukan waktu replay. Jumlah observasi hanya menghitung run berstatus available. Untuk prediksi terakhir, server menyimpan tenggat satu interval setelah inferensi dalam settings JSON jadwal. Jadwal lama menggunakan waktu pembuatan run terakhir ditambah interval. Selama `nextObservationAt` terisi, baca ulang detail pada tenggat UTC meski status prediksi sudah completed. Rilis ini tidak menaikkan revision. Tidak perlu migrasi.
+
+Data aktual dibaca dari Parquet saat detail diminta. Batas rilis berlaku pada respons jadwal. Endpoint riset forecasts dan traffic/history tetap menyediakan data historis. Untuk menguji, buat jadwal paused 24 jam, jalankan run_now dua kali dengan revision terbaru dan periksa bahwa hanya baris pertama yang telah ditutup. Gunakan jadwal satu jam dengan interval lima detik untuk menguji rilis terakhir.
+
+### Phase 12.2 — Unified Server Session
+
+Respons create, list, detail, dan control pada `/api/v1/automatic` memuat `sessionKey`. Jadwal baru menyimpan UUID di settings JSON. Untuk jadwal sebelum 12.2, server memakai ID dan waktu pembuatan UTC sebagai identitas stabil. Tidak ada migrasi tabel. Identitas ini membantu mendeteksi pergantian database dengan nomor jadwal sama. Autentikasi dan hak akses tetap perlu ditangani terpisah.
+
+Frontend mengirim `sessionKey` bersama `action` dan `revision` ke `POST /api/v1/automatic/{id}/control`. Server memeriksa identitas di dalam transaksi sebelum mengubah jadwal. Klien lama masih boleh tidak menyertakan kunci. HTTP 409 berarti periksa detail terbaru dan pastikan identitas sama sebelum mengirim perintah baru. Untuk berpindah ke jadwal lain, pilih ulang dari Saved schedules.
+
+### Phase 12.3 — Automatic Prediction Lifecycle
+
+Kirim UUID baru dalam `request_id` untuk setiap niat pembuatan jadwal. Bila respons terputus, ulangi POST dengan UUID dan parameter yang sama. Server mengembalikan 201 dengan ID dan status terkini, termasuk bila jadwal sudah selesai atau dibatalkan. Parameter berbeda dengan UUID yang sama menghasilkan 409. Penguncian transaksi PostgreSQL menyerialkan permintaan yang memakai kunci sama. Pencocokan UUID menggunakan settings JSON pada database aktif, tanpa migrasi. Kunci ini berlaku selama jadwal tersimpan.
+
+| Kondisi | Perintah | Hasil |
+|---|---|---|
+| running | pause | paused, worker berhenti setelah transaksi aktif selesai |
+| paused atau failed | resume | running, target berikutnya segera dijadwalkan |
+| paused atau failed | run_now | satu langkah lalu paused, completed atau failed |
+| running, paused atau failed | cancel | cancelled, riwayat tetap tersimpan |
+| completed atau cancelled | semua kontrol | HTTP 409 |
+
+Gunakan revision terbaru dan sessionKey dari detail untuk kontrol. Pada konflik, GET ulang dan periksa status sebelum pengguna memutuskan ulang. Jika respons kontrol terputus, periksa detail sebelum mengulang. Pengulangan revision lama ditolak. Setiap pasangan schedule_id dan target_time hanya memiliki satu run. Worker menggunakan penguncian baris SKIP LOCKED dan menyimpan prediksi, alokasi, XAI serta progres dalam satu transaksi. Kegagalan inferensi membatalkan hasil parsial dan mempertahankan target untuk retry manual.
+
+Setelah restart, lifespan FastAPI membaca kembali jadwal running yang jatuh tempo. Interval berikutnya dihitung dari penyelesaian langkah. Gangguan akses database membuat worker menunggu 1, 2, 4, 8, 16 lalu maksimum 30 detik. Saat sehat dan ada jadwal aktif, waktu tunggu dibatasi 30 detik. Saat kosong, worker menunggu sinyal lokal atau 15 menit.
+
+Uji dengan `python -m pytest tests/test_automatic.py -q -p no:cacheprovider` pada profil local dan neon. Uji konflik paralel dan schema DDL terisolasi hanya berjalan lokal. Uji restart lifespan membatasi poll pada satu jadwal uji di dalam transaksi rollback, termasuk pada Neon. Jangan menjalankan worker tanpa filter terhadap database berisi jadwal pengguna untuk pengujian ini.
+
+## Phase 12.4 Dynamic Prediction & Actual Comparison
+
+GET `/api/v1/automatic/{id}` dan POST `/api/v1/automatic/{id}/control` mengembalikan `comparison` dari baris pada revisi yang sama. Hanya baris dengan `observationStatus=available` memiliki `errorBytes` (prediksi dikurangi aktual) dan `absoluteErrorBytes`. Aktual nol sah. Jam yang dilewati atau belum memiliki aktual tidak masuk perhitungan.
+
+`evaluatedHours` menghitung pasangan valid. `maeBytes` dan `rmseBytes` menggunakan byte dan bernilai null jika belum ada pasangan. `wape` adalah jumlah galat absolut dibagi jumlah aktual, misalnya 0.12 berarti 12%. Nilainya null jika total aktual nol. Data aktual berasal dari replay historis CESNET. Tidak ada migrasi tambahan.

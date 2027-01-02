@@ -69,15 +69,21 @@ def tick(db, root, job):
         status = "completed" if elapsed == job.hours else ("running" if job.status == "running" else "paused")
         due = func.clock_timestamp() + timedelta(seconds=job.interval_seconds) if status == "running" else None
         values = dict(status=status, next_run_at=due, elapsed=elapsed, error=None)
+        if status == "completed" and not skipped:
+            # No next tick closes the last forecast. Persist its deadline across restarts.
+            release = db.scalar(select(func.clock_timestamp())) + timedelta(seconds=job.interval_seconds)
+            values["settings"] = {**job.settings, "finalObservationAt": release.isoformat()}
         if skipped:
             values["skipped"] = [*job.skipped, {"hourStart": target.isoformat(), "reason": skipped}]
     return db.execute(update(jobs).where(jobs.c.id == job.id)
                       .values(**values, revision=job.revision+1).returning(jobs)).one()
 
 
-def poll(engine, root):
+def poll(engine, root, *, schedule_id=None):
     with Session(engine) as db, db.begin():
         running = jobs.c.status == "running"
+        if schedule_id is not None:
+            running &= jobs.c.id == schedule_id
         due = db.execute(select(jobs).where(running, jobs.c.next_run_at <= func.clock_timestamp())
                          .order_by(jobs.c.next_run_at, jobs.c.id).limit(1)
                          .with_for_update(skip_locked=True)).one_or_none()
@@ -85,18 +91,22 @@ def poll(engine, root):
             tick(db, root, due)
             return 0
         wait = db.scalar(select(func.min(jobs.c.next_run_at) - func.clock_timestamp()).where(running))
-        return max(.5, min(60, wait.total_seconds())) if wait is not None else 900
+        # Keep idle checks infrequent on Neon. API mutations wake the local worker.
+        return max(.5, min(30, wait.total_seconds())) if wait is not None else 900
 
 
 async def worker(app):
     state = app.state
+    retry = 1
     while not state.stop_automatic:
         state.automatic_wake.clear()
         try:
             delay = await asyncio.to_thread(poll, state.engine, state.settings.artifact_root)
+            retry = 1
         except Exception as exc:
             log.warning("Automatic scheduler unavailable (%s)", type(exc).__name__)
-            delay = 30
+            delay = retry
+            retry = min(30, retry * 2)
         if delay > 0 and not state.stop_automatic:
             try:
                 await asyncio.wait_for(state.automatic_wake.wait(), timeout=delay)

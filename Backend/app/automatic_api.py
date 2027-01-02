@@ -1,7 +1,10 @@
 """Schedule inference without requiring a browser or a continuously open HTTP request."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from math import fsum, sqrt
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
+import pyarrow as pa
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, insert, select, update
@@ -14,7 +17,7 @@ from app.forecasts import read_bundle
 from app.inference_api import Count, Explanation, boundary
 from app.simulation import snapshot
 from app.simulation_api import transaction
-from app.traffic import HOUR
+from app.traffic import HOUR, TrafficRepository
 from app.traffic_api import Database
 
 router = APIRouter(prefix="/automatic", tags=["Automatic prediction"])
@@ -29,16 +32,19 @@ class Schedule(BaseModel):
     interval_seconds: int = Field(default=3600, strict=True, ge=5, le=3600)
     limit: Limit = .05
     auto_start: bool = Field(default=True, strict=True)
+    request_id: UUID | None = None
 
 
 class Control(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["pause", "resume", "cancel", "run_now"]
     revision: int = Field(ge=0, strict=True)
+    sessionKey: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class Summary(BaseModel):
     id: int
+    sessionKey: str
     id_institution: int
     status: str
     revision: int
@@ -64,16 +70,86 @@ class Result(BaseModel):
     reservedBytes: float
     reservedMbps: float
     fallback: bool
+    missingFeatures: list[str] | None = None
+    observationStatus: Literal["pending", "available", "missing", "cancelled", "unavailable"] = "pending"
+    observedBytes: int | None = None
+    errorBytes: float | None = None
+    absoluteErrorBytes: float | None = None
+
+
+class Comparison(BaseModel):
+    evaluatedHours: int
+    maeBytes: float | None
+    rmseBytes: float | None
+    wape: float | None = Field(description="Fraction, undefined when total observed traffic is zero")
+
+
+def compare(rows: list[Result]) -> Comparison:
+    """Use released observations only, before any bandwidth margin or unit rounding."""
+    errors = []
+    demand = 0
+    for row in rows:
+        if row.observationStatus != "available" or row.observedBytes is None:
+            continue
+        row.errorBytes = row.predictedBytes - row.observedBytes
+        row.absoluteErrorBytes = abs(row.errorBytes)
+        errors.append(row.errorBytes)
+        demand += row.observedBytes
+    n = len(errors)
+    absolute = fsum(map(abs, errors))
+    return Comparison(evaluatedHours=n, maeBytes=absolute/n if n else None,
+                      rmseBytes=sqrt(fsum(e*e for e in errors)/n) if n else None,
+                      wape=absolute/demand if demand else None)
 
 
 class Detail(Summary):
     skipped: list[dict]
     rows: list[Result]
+    observationsReceived: int
+    nextObservationAt: datetime | None
+    comparison: Comparison
+
+
+def observations(job, rows, now, last_created):
+    """Close by replay progress, including skipped ticks. Only read closed targets."""
+    if not rows:
+        return None
+    cutoff = job.starts_at + (job.elapsed - 1) * HOUR
+    deadline = None
+    if job.status == "completed" and rows[-1].hourStart == cutoff:
+        saved = job.settings.get("finalObservationAt")
+        # Older schedules predate the persisted deadline.
+        release = datetime.fromisoformat(saved) if saved else last_created + timedelta(seconds=job.interval_seconds)
+        if now >= release:
+            cutoff += HOUR
+        else:
+            deadline = release.astimezone(timezone.utc)
+    elif job.status == "cancelled" and rows[-1].hourStart == cutoff:
+        rows[-1].observationStatus = "cancelled"
+    closed = [row for row in rows if row.hourStart < cutoff]
+    if closed:
+        try:
+            table = TrafficRepository().history(job.institution_id, closed[0].hourStart, cutoff)
+            actual = {r["time"]: r["n_bytes"] for r in table.to_pylist()}
+        except (OSError, pa.ArrowException):
+            # Keep stored predictions and controls usable during cache outages.
+            for row in closed:
+                row.observationStatus = "unavailable"
+        else:
+            for row in closed:
+                row.observedBytes = actual.get(row.hourStart)
+                row.observationStatus = "missing" if row.observedBytes is None else "available"
+    return deadline
+
+
+def session_key(job):
+    # Existing schedules predate sessionKey. Preserve their identity without a migration.
+    return job.settings.get("sessionKey") or f"{job.id}-{job.created_at.astimezone(timezone.utc).isoformat()}"
 
 
 def summary(job):
     start = job.starts_at.astimezone(timezone.utc)
-    return Summary(id=job.id, id_institution=job.institution_id, status=job.status,
+    return Summary(id=job.id, sessionKey=session_key(job), id_institution=job.institution_id, status=job.status,
                    revision=job.revision, start=start, hours=job.hours, interval_seconds=job.interval_seconds,
                    limit=job.settings["limit"], policy=job.settings["allocation"]["policy"],
                    elapsedHours=job.elapsed, predictions=job.elapsed-len(job.skipped),
@@ -83,16 +159,23 @@ def summary(job):
 
 
 def detail(db, job):
-    stmt = (select(m.runs.c.id, m.runs.c.target_time, m.runs.c.input_reference,
+    stmt = (select(m.runs.c.id, m.runs.c.target_time, m.runs.c.input_reference, m.runs.c.created_at,
                    m.predictions.c.predicted_bytes, m.predictions.c.fallback_reason,
                    m.allocations.c.reserved_bytes, m.allocations.c.parameters)
             .select_from(m.runs.join(m.predictions).join(m.allocations))
             .where(m.runs.c.schedule_id == job.id).order_by(m.runs.c.target_time))
+    records = db.execute(stmt).all()
     rows = [Result(runId=r.id, hourStart=r.target_time.astimezone(timezone.utc),
+                   observationStatus="pending",
                    predictedBytes=r.predicted_bytes, fallback=r.fallback_reason is not None,
                    reservedBytes=r.reserved_bytes, reservedMbps=r.parameters["reservedMbps"],
-                   **r.input_reference) for r in db.execute(stmt)]
-    return Detail(**summary(job).model_dump(), skipped=job.skipped, rows=rows)
+                   **r.input_reference) for r in records]
+    deadline = observations(job, rows, db.scalar(select(func.clock_timestamp())),
+                            records[-1].created_at) if records else None
+    comparison = compare(rows)
+    return Detail(**summary(job).model_dump(), skipped=job.skipped, rows=rows,
+                  observationsReceived=comparison.evaluatedHours, comparison=comparison,
+                  nextObservationAt=deadline)
 
 
 def fetch(db, schedule_id, write=False):
@@ -121,8 +204,24 @@ def create(request: Request, payload: Schedule, db: Database) -> Summary:
         if not info.hours[0] <= start <= info.hours[-payload.hours]:
             raise HTTPException(422, "Select a complete window in the test period")
         _, cfg = settings(root, Options(id_institution=payload.id_institution, limit=payload.limit))
-        config = dict(limit=payload.limit, allocation=cfg, snapshot=snapshot(root))
+        config = dict(limit=payload.limit, allocation=cfg, snapshot=snapshot(root), sessionKey=str(uuid4()))
     with transaction(db):
+        if payload.request_id is not None:
+            # Serialize identical submissions across processes, including retries
+            # after a committed response was lost. Compare the full UUID below.
+            lock_id = int.from_bytes(payload.request_id.bytes[:8], signed=True)
+            db.execute(select(func.pg_advisory_xact_lock(lock_id)))
+            request_id = str(payload.request_id)
+            existing = db.execute(select(jobs).where(
+                jobs.c.settings["requestId"].as_string() == request_id)).one_or_none()
+            if existing is not None:
+                if (existing.institution_id != payload.id_institution or existing.starts_at != start
+                        or existing.hours != payload.hours or existing.interval_seconds != payload.interval_seconds
+                        or existing.settings["limit"] != payload.limit
+                        or existing.settings["autoStart"] != payload.auto_start):
+                    raise HTTPException(409, "Request ID already used for different schedule settings.")
+                return summary(existing)
+            config.update(requestId=request_id, autoStart=payload.auto_start)
         row = db.execute(insert(jobs).values(
             institution_id=payload.id_institution, starts_at=start, hours=payload.hours,
             interval_seconds=payload.interval_seconds, settings=config,
@@ -146,7 +245,7 @@ def schedules(db: Database, limit: Annotated[int, Query(ge=1, le=100)] = 20,
         return [summary(job) for job in db.execute(stmt.order_by(jobs.c.id.desc()).limit(limit))]
 
 
-@router.get("/{schedule_id}")
+@router.get("/{schedule_id}", response_model_exclude_unset=True)
 def read(schedule_id: Id, db: Database) -> Detail:
     with transaction(db):
         return detail(db, fetch(db, schedule_id))
@@ -167,10 +266,12 @@ ALLOWED = {"running": {"pause", "cancel"}, "paused": {"resume", "cancel", "run_n
            "failed": {"resume", "cancel", "run_now"}}
 
 
-@router.post("/{schedule_id}/control")
+@router.post("/{schedule_id}/control", response_model_exclude_unset=True)
 def control(schedule_id: Id, request: Request, payload: Control, db: Database) -> Detail:
     with transaction(db):
         job = fetch(db, schedule_id, write=True)
+        if payload.sessionKey is not None and payload.sessionKey != session_key(job):
+            raise HTTPException(409, "Schedule identity changed. Select the schedule again.")
         if payload.revision != job.revision or payload.action not in ALLOWED.get(job.status, set()):
             raise HTTPException(409, "Stale revision or invalid action. Reload the schedule.")
         if payload.action == "run_now":

@@ -1,12 +1,18 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app import models as m
-from app.automatic import poll
+from app.automatic import poll, worker
+from app.main import create_app
+from app.automatic_api import Result, compare, observations
 from app.sync_models import register
 
 BASE = dict(id_institution=241, start="2024-07-10T12:00Z", auto_start=False)
@@ -22,6 +28,22 @@ def call(app, route="", data=None, status=200):
     return response.json()
 
 
+def test_legacy_schedule_identity(database):
+    app, conn = database
+    job = call(app, data=BASE, status=201)
+    path = "/" + str(job["id"])
+    jobs = m.schedules
+    where = jobs.c.id == job["id"]
+    settings = conn.scalar(select(jobs.c.settings).where(where))
+    del settings["sessionKey"]
+    conn.execute(jobs.update().where(where).values(settings=settings))
+    legacy = call(app, path)
+    assert legacy["sessionKey"] and legacy["sessionKey"] != job["sessionKey"]
+    call(app, path+"/control", dict(action="cancel", revision=0, sessionKey=job["sessionKey"]), 409)
+    cancelled = call(app, path+"/control", dict(action="cancel", revision=0, sessionKey=legacy["sessionKey"]))
+    assert cancelled["sessionKey"] == legacy["sessionKey"] and cancelled["status"] == "cancelled"
+
+
 def test_control_and_history(database):
     pytest.importorskip("torch")
     pytest.importorskip("xgboost")
@@ -29,7 +51,11 @@ def test_control_and_history(database):
     job = call(app, data=BASE, status=201)
     path = "/" + str(job["id"])
     assert job["status"] == "paused" and job["nextRunAt"] is None
-    first = call(app, path+"/control", dict(action="run_now", revision=0))
+    assert call(app, path)["sessionKey"] == job["sessionKey"]
+    assert any(item["id"] == job["id"] and item["sessionKey"] == job["sessionKey"] for item in call(app))
+    call(app, path+"/control", dict(action="cancel", revision=0, sessionKey="other"), 409)
+    first = call(app, path+"/control", dict(action="run_now", revision=0, sessionKey=job["sessionKey"]))
+    assert first["sessionKey"] == job["sessionKey"]
     assert first["elapsedHours"] == 1 and first["status"] == "paused"
     row, = first["rows"]
     assert row["predictedBytes"] == pytest.approx(22118877.13, abs=1000)
@@ -44,7 +70,8 @@ def test_control_and_history(database):
     paused = call(app, path+"/control", dict(action="pause", revision=2))
     assert paused["nextRunAt"] is None
     cancelled = call(app, path+"/control", dict(action="cancel", revision=3))
-    assert cancelled["rows"] == first["rows"] and cancelled["status"] == "cancelled"
+    assert cancelled["rows"] == [dict(row, observationStatus="cancelled")]
+    assert cancelled["status"] == "cancelled" and cancelled["observationsReceived"] == 0
     call(app, path+"/control", dict(action="resume", revision=4), 409)
     assert conn.scalar(select(func.count()).select_from(m.runs).where(
         m.runs.c.schedule_id == job["id"], m.runs.c.mode == "automatic")) == 1
@@ -70,12 +97,15 @@ def test_due_worker_in_isolated_schema(database):
     result = call(app, "/" + str(job["id"]))
     assert result["status"] == "completed" and result["predictions"] == 1
     assert result["rows"][0]["fallback"]
+    assert result["nextObservationAt"] and result["observationsReceived"] == 0
+    assert "observedBytes" not in result["rows"][0]
     assert result["nextTarget"] is None and result["nextRunAt"] is None
     job = call(app, data=dict(id_institution=8, start="2024-06-04T22:00Z", hours=24), status=201)
     assert poll(conn, root) == 0
     assert poll(conn, root) > 0
     result = call(app, "/" + str(job["id"]))
     assert not result["skipped"]
+    assert "bytes_lag_168h" in result["rows"][0]["missingFeatures"]
     assert result["predictions"] == result["elapsedHours"] == 1
 
 
@@ -85,6 +115,96 @@ def test_invalid_schedule(database):
                      dict(start="2024-07-14T19:00Z"), dict(limit=.25), dict(auto_start="false")):
         call(app, data=BASE | override, status=422)
     call(app, data=BASE | dict(id_institution=999999), status=404)
+
+
+def test_create_retry_preserves_identity_and_current_state(database):
+    app, conn = database
+    payload = dict(BASE, request_id=str(uuid4()))
+    job = call(app, data=payload, status=201)
+    assert call(app, data=payload, status=201) == job
+    path = f"/{job['id']}/control"
+    call(app, path, dict(action="cancel", revision=0))
+    retry = call(app, data=payload, status=201)
+    assert retry["status"] == "cancelled" and retry["id"] == job["id"]
+    for override in (dict(hours=1), dict(limit=.01), dict(auto_start=True)):
+        call(app, data=payload | override, status=409)
+    assert conn.scalar(select(func.count()).select_from(m.schedules).where(
+        m.schedules.c.settings["requestId"].as_string() == payload["request_id"])) == 1
+    call(app, data=dict(BASE, request_id="invalid"), status=422)
+
+
+def test_concurrent_create_and_workers_after_reconnect(database):
+    original, _ = database
+    settings = original.state.settings
+    if settings.env != "local":
+        pytest.skip("Concurrent schema test is local only")
+    pytest.importorskip("torch")
+    pytest.importorskip("xgboost")
+    schema = "race_" + uuid4().hex
+
+    def isolated_app():
+        app = create_app(settings)
+        app.state.engine = app.state.engine.execution_options(schema_translate_map={None: schema})
+        return app
+
+    app = isolated_app()
+    with app.state.engine.begin() as conn:
+        conn.execute(CreateSchema(schema))
+        m.metadata.create_all(conn)
+        conn.execute(m.institutions.insert().values(id=241))
+        register(conn, settings.artifact_root)
+    try:
+        payload = dict(BASE, auto_start=True, request_id=str(uuid4()))
+        with ThreadPoolExecutor(2) as pool:
+            a, b = pool.map(lambda _: call(app, data=payload, status=201), range(2))
+            assert a["id"] == b["id"] and a["sessionKey"] == b["sessionKey"]
+            app.state.engine.dispose()
+            app = isolated_app()
+            delays = list(pool.map(lambda _: poll(app.state.engine, settings.artifact_root), range(2)))
+            assert delays.count(0) == 1
+        result = call(app, "/" + str(a["id"]))
+        assert len(call(app)) == 1
+        assert result["elapsedHours"] == len(result["rows"]) == 1
+    finally:
+        with app.state.engine.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
+        app.state.engine.dispose()
+
+
+def test_partial_run_rollback_retry_and_two_tabs(database, monkeypatch):
+    pytest.importorskip("torch")
+    pytest.importorskip("xgboost")
+    from app import automatic
+    app, conn = database
+    root = app.state.settings.artifact_root
+    job = call(app, data=BASE, status=201)
+    path = f"/{job['id']}/control"
+    original = automatic.forecast
+
+    def fail_after_write(*args):
+        original(*args)
+        raise RuntimeError("interrupted")
+
+    count = select(func.count()).select_from(m.runs).where(m.runs.c.schedule_id == job["id"])
+    with monkeypatch.context() as patch:
+        patch.setattr(automatic, "forecast", fail_after_write)
+        failed = call(app, path, dict(action="run_now", revision=0))
+    assert failed["status"] == "failed" and failed["nextTarget"] == job["nextTarget"]
+    assert conn.scalar(count) == 0
+    retried = call(app, path, dict(action="run_now", revision=1))
+    assert retried["status"] == "paused" and retried["elapsedHours"] == 1
+    call(app, path, dict(action="run_now", revision=1), 409)
+    call(app, path, dict(action="resume", revision=2))
+    call(app, path, dict(action="pause", revision=3))
+    assert poll(conn, root, schedule_id=job["id"]) > 0
+    call(app, path, dict(action="resume", revision=4))
+    assert poll(conn, root, schedule_id=job["id"]) == 0
+    assert poll(conn, root, schedule_id=job["id"]) > 0
+    call(app, path, dict(action="cancel", revision=5), 409)
+    ended = call(app, path, dict(action="cancel", revision=6))
+    assert ended["status"] == "cancelled" and ended["nextRunAt"] is None
+    assert poll(conn, root, schedule_id=job["id"]) > 0
+    assert conn.scalar(count) == len(ended["rows"]) == 2
 
 
 def test_failed_tick_preserves_hour(database, monkeypatch):
@@ -104,18 +224,29 @@ def test_failed_tick_preserves_hour(database, monkeypatch):
     assert retry["status"] == "running" and retry["nextTarget"] == created["nextTarget"]
 
 
+def test_worker_recovers_after_database_outage(monkeypatch):
+    attempts = []
+    state = SimpleNamespace(stop_automatic=False, automatic_wake=asyncio.Event(),
+                            engine=None, settings=SimpleNamespace(artifact_root=None))
+
+    def unavailable_once(engine, root):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise ConnectionError("offline")
+        state.stop_automatic = True
+        return 900
+
+    monkeypatch.setattr("app.automatic.poll", unavailable_once)
+    async def run():
+        await asyncio.wait_for(worker(SimpleNamespace(state=state)), timeout=5)
+    asyncio.run(run())
+    assert len(attempts) == 2
+
+
 def test_worker_recovers_pending_job_after_restart(database, monkeypatch):
     app, conn = database
-    if app.state.settings.env != "local":
-        pytest.skip("Isolated DDL worker test is local only")
     pytest.importorskip("torch")
     pytest.importorskip("xgboost")
-    schema = "lifespan_" + uuid4().hex
-    conn.exec_driver_sql("CREATE SCHEMA " + schema)
-    conn.exec_driver_sql("SET LOCAL search_path = " + schema)
-    m.metadata.create_all(conn)
-    conn.execute(m.institutions.insert().values(id=241))
-    register(conn, app.state.settings.artifact_root)
     job = call(app, data=dict(BASE, auto_start=True, interval_seconds=5, limit=.01), status=201)
     app.state.engine = conn  # confine the real worker to the rollback transaction
 
@@ -124,7 +255,7 @@ def test_worker_recovers_pending_job_after_restart(database, monkeypatch):
         loop = asyncio.get_running_loop()
 
         def observed_poll(engine, root):
-            delay = poll(engine, root)
+            delay = poll(engine, root, schedule_id=job["id"])
             if delay == 0:
                 loop.call_soon_threadsafe(done.set)
             return delay
@@ -138,5 +269,73 @@ def test_worker_recovers_pending_job_after_restart(database, monkeypatch):
     assert first["elapsedHours"] == 1 and first["policy"] == "xgboost"
     asyncio.run(cycle())
     second = call(app, "/" + str(job["id"]))
-    assert second["elapsedHours"] == 2 and second["rows"][0] == first["rows"][0]
+    assert second["elapsedHours"] == 2 and second["observationsReceived"] == 1
+    actual = second["rows"][1]["previousBytes"]
+    error = first["rows"][0]["predictedBytes"] - actual
+    assert second["rows"][0] == dict(first["rows"][0], observationStatus="available",
+                                      observedBytes=actual, errorBytes=error, absoluteErrorBytes=abs(error))
+    assert second["comparison"]["evaluatedHours"] == 1
+    assert second["comparison"]["maeBytes"] == abs(error)
+    assert "observedBytes" not in second["rows"][1]
     assert second["rows"][1]["hourStart"] == "2024-07-10T13:00:00Z"
+
+
+def test_final_observation_release(database):
+    pytest.importorskip("torch")
+    pytest.importorskip("xgboost")
+    app, conn = database
+    job = call(app, data=dict(BASE, hours=1), status=201)
+    path = "/" + str(job["id"])
+    first = call(app, path+"/control", dict(action="run_now", revision=0))
+    assert first["nextObservationAt"] and first["status"] == "completed"
+    assert first["rows"][0]["observationStatus"] == "pending"
+    assert "observedBytes" not in first["rows"][0]
+    assert "errorBytes" not in first["rows"][0]
+    assert first["comparison"] == dict(evaluatedHours=0, maeBytes=None, rmseBytes=None, wape=None)
+    jobs = m.schedules
+    where = jobs.c.id == job["id"]
+    settings = conn.scalar(select(jobs.c.settings).where(where))
+    settings["finalObservationAt"] = "2024-07-10T13:00:00Z"
+    conn.execute(jobs.update().where(where).values(settings=settings))
+    closed = call(app, path)
+    assert closed["observationsReceived"] == 1 and closed["nextObservationAt"] is None
+    assert closed["rows"][0]["observedBytes"] > 0
+    row = closed["rows"][0]
+    error = row["predictedBytes"] - row["observedBytes"]
+    assert row["errorBytes"] == error
+    assert closed["comparison"]["wape"] == pytest.approx(abs(error) / row["observedBytes"])
+    assert closed["revision"] == first["revision"] and closed == call(app, path)
+
+
+def test_skipped_tick_closes_prior_hour_and_distinguishes_zero(monkeypatch):
+    start = datetime(2024, 7, 10, tzinfo=timezone.utc)
+    job = SimpleNamespace(starts_at=start, elapsed=3, status="paused", institution_id=241)
+    rows = [SimpleNamespace(hourStart=start + timedelta(hours=i)) for i in range(2)]
+
+    def history(self, inst, begin, end):
+        assert (inst, begin, end) == (241, start, start + timedelta(hours=2))
+        return SimpleNamespace(to_pylist=lambda: [{"time": start, "n_bytes": 0}])
+
+    monkeypatch.setattr("app.automatic_api.TrafficRepository.history", history)
+    assert observations(job, rows, start, start) is None
+    assert [(r.observationStatus, r.observedBytes) for r in rows] == [("available", 0), ("missing", None)]
+
+
+def test_comparison_excludes_unreleased_hours_and_counts_zero():
+    def point(i, status, predicted, actual=None):
+        return Result(runId=i, hourStart=datetime(2024, 7, 10, i, tzinfo=timezone.utc),
+                      model="XGBoost", observedHours24=24, previousBytes=999, predictedBytes=predicted,
+                      reservedBytes=1500, reservedMbps=1, fallback=False,
+                      observationStatus=status, observedBytes=actual)
+
+    zero = point(0, "available", 4, 0)
+    assert compare([zero]).wape is None
+    lower = point(1, "available", 7, 10)
+    ignored = [point(i, status, 500) for i, status in enumerate(
+        ["pending", "missing", "cancelled", "unavailable"], 2)]
+    metrics = compare([zero, lower, *ignored])
+    assert (zero.errorBytes, lower.errorBytes, lower.absoluteErrorBytes) == (4, -3, 3)
+    assert metrics.evaluatedHours == 2 and metrics.maeBytes == 3.5
+    assert metrics.rmseBytes == pytest.approx(12.5**.5)
+    assert metrics.wape == pytest.approx(.7)
+    assert all(r.errorBytes is None and r.absoluteErrorBytes is None for r in ignored)
