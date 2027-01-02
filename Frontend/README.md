@@ -117,3 +117,31 @@ Daftar Saved schedules dapat dibuka kembali meskipun browser sudah ditutup. Klik
 Buka Saved schedules dan pilih jadwal, lalu klik Prediction vs Actual. Tombol ini juga tersedia pada bilah sesi server yang terhubung. Grafik dan tabel mengikuti pembaruan jadwal yang sama. Pilih Review forecast untuk memeriksa jam tertentu atau Follow latest untuk mengikuti hasil terbaru. Pilihan ini tidak mengubah status jadwal.
 
 Waktu menggunakan UTC dan 1 MB setara dengan 1.000.000 byte. Galat positif berarti prediksi terlalu tinggi. MAE, RMSE dan WAPE dihitung dari semua pasangan yang sudah tersedia sebelum pembulatan. WAPE ditampilkan sebagai persentase jika total aktual positif. Pending menandai jam yang belum dirilis, termasuk jam terakhir setelah prediksi selesai. Missing berarti observasi tidak ada dalam dataset, Unavailable berarti data gagal dibaca dan Cancelled berarti jam dibatalkan.
+
+## Phase 12.5 Dynamic Explainable AI Integration
+
+Di Saved schedules, buka jadwal dengan hasil prediksi. Pilih Explain latest forecast untuk mengikuti hasil terbaru atau Explain pada baris tertentu untuk meninjau satu jam. Di Prediction vs Actual, pilih Review forecast lalu Explain forecast. Follow latest mengikuti hasil baru. Memilih jam lama tidak menghentikan worker.
+
+Panel menampilkan kontribusi dalam MB dan rincian perhitungan melalui How the numbers add up. Frontend memeriksa identitas sesi, institusi, jam, model, nilai sebelumnya dan prediksi terhadap respons XAI. Jika penjelasan tidak cocok, gunakan Retry untuk mengambil ulang. Jalankan backend Phase 12.5 bersama frontend ini.
+
+## Phase 12.6 Dynamic Bandwidth Integration
+
+Buka Saved schedules, pilih jadwal, lalu pilih Dynamic bandwidth. Review allocation menampilkan jam tertentu dalam UTC. Follow latest mengikuti prediksi baru. Memilih jam tidak menghentikan worker. Ringkasan tetap mencakup seluruh jadwal.
+
+Grafik membandingkan volume prediksi, rekomendasi dan aktual selama satu jam dalam MB desimal. Mbps menunjukkan laju rata-rata selama jam tersebut. Target kemacetan 1% atau 5% merupakan sasaran kalibrasi. Tingkat kemacetan aktual dapat berbeda untuk setiap jadwal. Panel ini menampilkan rekomendasi dan tidak mengubah pengaturan router.
+
+## Phase 12.7 Session Model Evaluation
+
+Pilih jadwal pada Saved schedules, lalu buka Model Evaluation. Server session evaluation mengikuti jadwal server saat berpindah halaman dan setelah memuat ulang tab. Replay evaluation muncul secara terpisah jika sesi browser juga aktif. Open research report membuka laporan penelitian.
+
+Models used by the schedule memperlihatkan skor untuk jam yang dilayani setiap model. Gunakan Comparison on shared hours untuk membandingkan model pada jam identik. Previous hour memakai trafik aktual satu jam sebelumnya sebagai pembanding. Prediksi lama tanpa keluaran lengkap hanya berkontribusi pada skor model yang dipakai. Bias positif berarti prediksi rata-rata terlalu tinggi. WAPE ditampilkan sebagai persentase atau N/A jika total trafik aktual nol.
+
+## Phase 12.8 Error Handling & Recovery
+
+Saat koneksi detail jadwal terganggu, hasil terakhir tetap tersimpan dalam sesi dan kontrol dinonaktifkan sampai sinkronisasi berhasil. Tab aktif mencoba GET kembali setelah 2, 4, lalu 8 detik. Retry-After yang lebih lama dipatuhi hingga 60 detik. Di atas 60 detik, tunggu sesuai petunjuk server sebelum mencoba manual. Jika browser offline, sinkronisasi menunggu koneksi aktif. Retry atau Reconnect dapat digunakan untuk membaca ulang.
+
+Setelah respons kontrol hilang, periksa status terbaru sebelum memilih tindakan lagi. Pemulihan otomatis hanya membaca status. Retry saat membuat jadwal memakai ID permintaan yang sama selama formulir masih terbuka dan pengaturannya sama. Jika pengaturan ditolak, pilih Edit settings. Respons 404 tanpa konfirmasi dari API tidak menghapus pilihan jadwal. Daftar jadwal dan penjelasan XAI memiliki batas waktu 15 detik dan dapat dimuat ulang.
+
+## Phase 12.9 Final Integration Validation
+
+Gunakan [runner validasi lokal](../Backend/README.md#phase-129-final-integration-validation) untuk menguji build dengan FastAPI dan PostgreSQL. Runner juga menguji jadwal nyata dengan tiga prediksi, pilihan jam XAI, perubahan kapasitas, evaluasi model dan pemulihan setelah reload. Mode standar `npm run test:e2e` tetap memakai API di port 8041 dan tidak membuat jadwal nyata.

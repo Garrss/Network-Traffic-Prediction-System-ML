@@ -20,16 +20,30 @@ export interface Forecast {
   runId:number
   model:'Fusion 50/50'|'XGBoost'|'XGBoost Fallback'
   hourStart:string
+  previousBytes?:number
   predictedBytes:number
   reservedBytes:number
   reservedMbps:number
+  allocation?:{baseBytes:number;marginBytes:number;source:string;fallback:boolean;previousBusy:boolean;block:string}
+  capacityUse?:{congested:boolean;wasteBytes:number;shortfallBytes:number}
   observedHours24:number
   observedBytes?:number|null
   errorBytes?:number|null
   absoluteErrorBytes?:number|null
   observationStatus?:'pending'|'available'|'missing'|'cancelled'|'unavailable'
 }
+export interface ModelScore {
+  model:string
+  evaluatedHours:number
+  maeBytes:number
+  rmseBytes:number
+  biasBytes:number
+  wape:number|null
+}
 export interface Detail extends Schedule {
+  evaluation?:{deployed:ModelScore[];shared:ModelScore[];sharedHours:number;legacyHours:number}
+  bandwidth?:{marginMethod:string;marginParameter:number;reservedBytes:number;evaluatedHours:number;congestedHours:number;congestion:number|null;
+    wasteBytes:number|null;shortfallBytes:number|null}
   comparison?:{evaluatedHours:number;maeBytes:number|null;rmseBytes:number|null;wape:number|null}
   observationsReceived?:number
   nextObservationAt?:string|null
@@ -46,12 +60,18 @@ export function validSchedule(job:Detail,id:number) {
     (job.nextRunAt && !Number.isFinite(Date.parse(job.nextRunAt))) ||
     (job.nextObservationAt!=null && !Number.isFinite(Date.parse(job.nextObservationAt))) ||
     (job.nextTarget && !Number.isFinite(Date.parse(job.nextTarget)))) return false
+  const evaluation=job.evaluation
+  if(evaluation && (!Array.isArray(evaluation.deployed) || !Array.isArray(evaluation.shared) ||
+    [...evaluation.deployed,...evaluation.shared].some(score=>!score || typeof score.model!=='string' ||
+      ![score.maeBytes,score.rmseBytes,score.biasBytes].every(Number.isFinite) ||
+      !Number.isSafeInteger(score.evaluatedHours) || (score.wape!==null && !Number.isFinite(score.wape))))) return false
   const runs=new Set<number>()
   const hours=new Set<number>()
   for(const r of job.rows) {
+    if(!r) return false
     const time=Date.parse(r.hourStart)
     if(!Number.isSafeInteger(r.runId) || runs.has(r.runId) || !Number.isFinite(time) || hours.has(time) ||
-      !Number.isFinite(r.predictedBytes) || !Number.isFinite(r.reservedMbps)) return false
+      !Number.isFinite(r.reservedBytes) || r.reservedBytes<0 || !Number.isFinite(r.predictedBytes) || !Number.isFinite(r.reservedMbps)) return false
     runs.add(r.runId)
     hours.add(time)
     if(r.observedBytes!=null && (!Number.isFinite(r.observedBytes) || r.observedBytes<0)) return false
@@ -61,6 +81,7 @@ export function validSchedule(job:Detail,id:number) {
     )) return false
   }
   for(const r of job.skipped) {
+    if(!r) return false
     const time=Date.parse(r.hourStart)
     if(!Number.isFinite(time) || hours.has(time)) return false
     hours.add(time)
@@ -100,4 +121,15 @@ export function observationSummary(job:Detail) {
   const observations=job.observationsReceived??(closed.every(r=>r.observedBytes!==undefined)
     ?closed.filter(r=>r.observedBytes!=null).length:undefined)
   return {observations,missing:closed.filter(r=>r.observedBytes===null).length}
+}
+
+
+// Retry temporary read failures three times. Long server cooldowns require manual recovery.
+export function recoveryDelay(attempt:number,retryAfter?:string|null) {
+  if(attempt>=3) return null
+  const backoff=2000*2**attempt
+  if(!retryAfter) return backoff
+  const wait=/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now()
+  if(wait>60000) return null
+  return Number.isFinite(wait)?Math.max(backoff,Math.ceil(wait/1000)*1000):backoff
 }

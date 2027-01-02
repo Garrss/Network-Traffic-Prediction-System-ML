@@ -1,3 +1,4 @@
+import { ServerExplanation } from './ServerExplanation'
 import {sessionModel,sessionSource} from '../../automation/application/context'
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/app/DashboardLayout'
@@ -53,8 +54,10 @@ function TrafficLines({points,total,start=points[0]!.time}: {points:Evaluation['
 export function ServerComparison({job}:{job:Detail}) {
   const {points,count,mae,rmse,wape,consistent}=serverComparison(job)
   const [review,setReview]=useState<number>()
+  const [explain,setExplain]=useState(false)
   const latest=points.at(-1)
   const current=points.find(p=>p.runId===review)??latest
+  const row=job.rows.find(r=>r.runId===current?.runId)
   const signed=(n?:number)=>n===undefined?'—':(n>0?'+':'')+value(n)
   const statuses={pending:'Pending',missing:'Missing',cancelled:'Cancelled',unavailable:'Unavailable',available:'Available'}
   const observed=(p:typeof points[number])=>p.actual!==undefined?value(p.actual):p.status?statuses[p.status]:'Unconfirmed'
@@ -85,8 +88,12 @@ export function ServerComparison({job}:{job:Detail}) {
         <dl className="grid gap-2">{Object.entries({Prediction:value(current.predicted),Actual:observed(current),
           'Signed error':signed(current.error),'Absolute error':value(current.error===undefined?undefined:Math.abs(current.error))})
           .map(([label,n])=><div key={label} className="flex flex-wrap justify-between gap-1"><dt>{label}</dt><dd className="font-bold">{n}</dd></div>)}</dl>
+        <button className={secondary} aria-expanded={explain} onClick={()=>setExplain(!explain)}>
+          {explain?'Hide explanation':'Explain forecast'}
+        </button>
       </section>
     </div>
+    {explain && row && <ServerExplanation job={job} row={row}/>}
     <p className="text-caption text-support">Error = prediction − actual. Only released pairs are evaluated. WAPE requires positive total observed traffic. Reviewing an hour keeps the schedule running.</p>
     <div role="region" aria-label="Hourly comparisons" tabIndex={0} className="max-h-64 overflow-auto">
       <table className="w-full whitespace-nowrap text-right text-caption">

@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { LoadingPanel, RecoveryPanel } from './PageState'
 
 export async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + path, { signal })
+  const requestSignal = path.startsWith('/automatic')
+    ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal
+  const response = await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + path, { signal:requestSignal })
   if (!response.ok) throw new Error('API unavailable')
   return response.json()
 }

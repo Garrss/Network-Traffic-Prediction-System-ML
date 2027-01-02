@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { acceptsSnapshot, type Detail, type ServerRef } from '../application/schedule'
+import { recoveryDelay, acceptsSnapshot, type Detail, type ServerRef } from '../application/schedule'
 import type { Phase } from './ScheduleStatus'
 
 const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
@@ -24,10 +24,14 @@ export function useServerSession() {
   const pending = useRef<AbortController | null>(null)
   const writing = useRef(false)
   const channel = useRef<BroadcastChannel | null>(null)
+  const [recovery,setRecovery]=useState<{attempt:number;delay:number}|null>(null)
+  const uncertain=useRef(false)
   const [hint,setHint] = useState(-1)
   const stopped = job?.status==='completed' || job?.status==='cancelled'
 
   const interrupt = useCallback((next:Phase)=>{
+    if(writing.current) uncertain.current=true
+    setRecovery(null)
     pending.current?.abort()
     pending.current=null
     writing.current=false
@@ -39,6 +43,7 @@ export function useServerSession() {
   const select = useCallback((value:ServerRef|null)=>{
     const next = value && {id:value.id,sessionKey:value.sessionKey}
     interrupt('sync')
+    uncertain.current=false
     setHint(-1)
     setJob(undefined)
     setRef(next)
@@ -48,13 +53,19 @@ export function useServerSession() {
     } catch { /* Keep the active schedule in memory. */ }
   },[interrupt])
 
-  async function refresh(action?:string,poll=false,conflict=false) {
+  async function refresh(action?:string,poll=false,conflict=false,attempt=0) {
+    function recover(retryAfter?:string|null) {
+      interrupt(navigator.onLine?'unavailable':'offline')
+      const delay=recoveryDelay(attempt,retryAfter)
+      if(delay!==null && navigator.onLine) setRecovery({attempt:attempt+1,delay})
+    }
     if(!ref || (action && (!job || phase!=='live' || stopped))) return
     if(!navigator.onLine) return interrupt('offline')
     if(pending.current) {
       if(poll || writing.current) return
       pending.current.abort()
     }
+    setRecovery(null)
     const controller=new AbortController()
     pending.current=controller
     writing.current=!!action
@@ -68,11 +79,6 @@ export function useServerSession() {
         body:action?JSON.stringify({action,revision:job?.revision,sessionKey:ref.sessionKey}):undefined,
       })
       if(pending.current!==controller) return
-      if(response.status===404) {
-        select(null)
-        setNotice('Schedule no longer available. Select a saved schedule.')
-        return
-      }
       if(response.status===409 && action) {
         // Never replay a mutation against a newer revision.
         pending.current=null
@@ -81,12 +87,35 @@ export function useServerSession() {
         return
       }
       if(response.status===409) return interrupt('conflict')
-      if(!response.ok) throw Error('Schedule unavailable')
+      if(!response.ok) {
+        const problem=await response.json().catch(()=>null)
+        if(pending.current!==controller) return
+        if(response.status===404 && !action) {
+          // A proxy or an older API route can return 404 even though the schedule still exists.
+          if(problem?.code!=='schedule_not_found' && problem?.error!=='Unknown automatic schedule')
+            return recover()
+          select(null)
+          setNotice('Schedule no longer available. Select a saved schedule.')
+          return
+        }
+        if(problem?.recovery!=='check_configuration' &&
+          ([408,429,500,502,503,504].includes(response.status) || action))
+          return recover(response.headers.get('Retry-After'))
+        interrupt('unavailable')
+        setNotice(problem?.recovery==='check_configuration'
+          ? 'Database not configured. Check the backend settings before retrying.'
+          : 'The server rejected the request. Check the schedule before retrying.')
+        return
+      }
       const data:Detail=await response.json()
       if(pending.current!==controller) return
       if(!acceptsSnapshot(data,ref,job)) return interrupt('conflict')
       data.rows.sort((a,b)=>Date.parse(a.hourStart)-Date.parse(b.hourStart))
-      if(conflict)
+      const reconciled=uncertain.current
+      uncertain.current=false
+      if(reconciled)
+        setNotice('Schedule checked after a lost response. Review its status before sending another action.')
+      else if(conflict)
         setNotice('Schedule changed. Review the latest state before trying again.')
       else if(job && data.status==='completed' && job.status!=='completed')
         setNotice('Schedule complete · '+data.rows.length+' forecasts · '+data.skipped.length+' skipped')
@@ -95,9 +124,9 @@ export function useServerSession() {
       else if(job && !poll) setNotice('Schedule updated')
       setJob(data)
       setPhase('live')
-      if(action || conflict) channel.current?.postMessage({revision:data.revision})
-    } catch(err) {
-      if(pending.current===controller) interrupt(err instanceof TypeError || controller.signal.aborted?'offline':'unavailable')
+      if(action || conflict || reconciled) channel.current?.postMessage({revision:data.revision})
+    } catch {
+      if(pending.current===controller) recover()
     } finally {
       window.clearTimeout(timeout)
       if(pending.current===controller) {
@@ -106,6 +135,13 @@ export function useServerSession() {
       }
     }
   }
+
+  // Recovery always reads the server state. Never resubmit a control after a lost response.
+  useEffect(()=>{
+    if(!ref || !recovery || phase!=='unavailable' || document.hidden) return
+    const timer=window.setTimeout(()=>void refresh(undefined,false,false,recovery.attempt),recovery.delay)
+    return ()=>window.clearTimeout(timer)
+  },[ref,recovery,phase])
 
   useEffect(()=>{
     if(!ref) return
@@ -163,5 +199,8 @@ export function useServerSession() {
     return ()=>window.clearTimeout(timer)
   },[job,phase,confirming,hint,stopped])
 
-  return {ref,select,job,phase,stopped,refresh,interrupt,notice,clearNotice,setConfirming}
+  const recoveryMessage=recovery
+    ? 'Checking server status again in '+recovery.delay/1000+' s (attempt '+recovery.attempt+' of 3).'
+    : ''
+  return {ref,select,job,phase,stopped,refresh,interrupt,notice,clearNotice,setConfirming,recoveryMessage}
 }

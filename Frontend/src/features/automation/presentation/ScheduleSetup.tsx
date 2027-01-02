@@ -49,6 +49,7 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
   const [auto, setAuto] = useState(true)
   const [state, setState] = useState<'edit'|'loading'|'done'|'error'>('edit')
   const [error, setError] = useState('')
+  const [reviewSettings,setReviewSettings]=useState(false)
   const [created, setCreated] = useState<number>()
   const request = useRef<AbortController | null>(null)
   const submission = useRef<{body:string;id:string} | null>(null)
@@ -71,6 +72,7 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
     const controller = new AbortController()
     request.current = controller
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
+    setReviewSettings(false)
     setState('loading')
     onBusy(true)
     try {
@@ -92,8 +94,12 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
         body:JSON.stringify({...payload,request_id:submission.current.id}),
       })
       const data = await response.json().catch(() => null)
-      if (!response.ok || !Number.isSafeInteger(data?.id) || data.id <= 0 || !data.sessionKey)
-        throw Error(data?.error || 'Service unavailable. Settings retained.')
+      if (!response.ok) {
+        setReviewSettings(['review_selection','review_settings'].includes(data?.recovery))
+        throw Error(typeof data?.error==='string'?data.error:'Service unavailable. Settings retained.')
+      }
+      if (!Number.isSafeInteger(data?.id) || data.id <= 0 || typeof data.sessionKey!=='string' || !data.sessionKey)
+        throw Error('Save not confirmed. Retry to check the same request.')
       if (!signal.aborted) {
         submission.current=null
         follow(data)
@@ -124,8 +130,8 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
       {state === 'loading' ? <><strong role="status">Waiting for the server…</strong><p className="text-support">Keep this window open until confirmed.</p></>
         : state === 'error' ? <>
           <strong role="alert" className="wrap-anywhere">{error}</strong>
-          <p className="text-support">Try again when the service reconnects.</p>
-          <button className="button-primary mt-4" onClick={create}>Retry</button>
+          <p className="text-support">{reviewSettings?'Review the schedule settings before saving.':'Retry checks the same request.'}</p>
+          {!reviewSettings && <button className="button-primary mt-4" onClick={create}>Retry</button>}
           <button className="form-control cursor-pointer" onClick={() => setState('edit')}>Edit settings</button>
         </> : <>
           <strong role="status">{auto ? 'Waiting for the first forecast.' : 'Resume the saved schedule to begin.'}</strong>

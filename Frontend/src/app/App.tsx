@@ -23,7 +23,8 @@ function subscribe(onChange: () => void) {
 
 export function App() {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash)
-  const { session,dispatch } = useSession()
+  const { session,dispatch,server } = useSession()
+  const hasSession=Boolean(session || server.ref)
   const page = resolvePage(hash)
   const [interactive,setInteractive] = useState(false)
   const [population, setPopulation] = useState<Population>('shared')
@@ -48,11 +49,11 @@ export function App() {
         ) : page.id === 'traffic-forecast' ? (
           <ForecastPage header={headerSlot} />
         ) : page.id === 'model-evaluation' ? (
-          session && hash!=='#model-evaluation?report' ? <>
+          hasSession && hash!=='#model-evaluation?report' ? <>
             <SessionMetrics/>
             <a className="button-secondary self-start" href="#model-evaluation?report">Open research report</a>
           </> : <>
-            {session && <a className="button-secondary self-start" href="#model-evaluation">Replay evaluation</a>}
+            {hasSession && <a className="button-secondary self-start" href="#model-evaluation">Session evaluation</a>}
             <EvaluationPage header={headerSlot} />
           </>
         ) : simulation ? (

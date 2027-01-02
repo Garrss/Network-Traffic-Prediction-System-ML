@@ -1,9 +1,20 @@
+import { ServerMetrics } from './ServerMetrics'
 import { useSession } from '../../automation/presentation/SessionProvider'
 import { sessionModel,sessionSource } from '../../automation/application/context'
 import { comparison } from '../../forecast/application/comparison'
 import { mb,stamp,secondary } from '../../forecast/presentation/ReplayResults'
 
 export function SessionMetrics(){
+  const {server,session}=useSession()
+  return <>
+    {server.ref && (server.job
+      ? <ServerMetrics job={server.job} live={server.phase==='live'}/>
+      : <p role="status">Server evaluation / {server.phase}</p>)}
+    {session && <ReplayMetrics/>}
+  </>
+}
+
+function ReplayMetrics(){
   const {session}=useSession()
   if(!session) return null
   const {points,count,mae,rmse,wape}=comparison(session)

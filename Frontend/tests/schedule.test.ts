@@ -1,7 +1,7 @@
 import { serverComparison } from '../src/features/forecast/application/comparison.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { acceptsSnapshot, observationSummary, validSchedule, type Detail } from '../src/features/automation/application/schedule.ts'
+import { recoveryDelay, acceptsSnapshot, observationSummary, validSchedule, type Detail } from '../src/features/automation/application/schedule.ts'
 
 const rows=[0,1,2].map(i=>({
   runId:i+1,hourStart:new Date(i*3600000).toISOString(),predictedBytes:20,
@@ -72,4 +72,20 @@ test('server comparison includes underestimates without filling skipped hours',(
   assert.equal(result.rmse,Math.sqrt(250))
   assert.equal(result.wape,1)
   assert.equal(serverComparison({...job,rows:[]}).mae,undefined)
+})
+
+
+test('temporary read recovery is bounded and honors server cooldowns',()=>{
+  assert.deepEqual([0,1,2,3].map(n=>recoveryDelay(n)),[2000,4000,8000,null])
+  assert.equal(recoveryDelay(0,'5'),5000)
+  assert.equal(recoveryDelay(1,'1'),4000)
+  assert.equal(recoveryDelay(0,'invalid'),2000)
+  assert.equal(recoveryDelay(0,'120'),null)
+})
+
+test('malformed snapshots cannot replace the last good session',()=>{
+  for(const change of [{rows:[null]},{skipped:[null]},{evaluation:{deployed:[null],shared:[]}},
+    {rows:rows.map(r=>({...r,reservedBytes:-1}))}]) {
+    assert.equal(acceptsSnapshot({...job,...change} as Detail,job,job),false)
+  }
 })

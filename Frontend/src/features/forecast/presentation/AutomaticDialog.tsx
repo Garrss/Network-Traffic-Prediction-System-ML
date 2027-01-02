@@ -1,6 +1,7 @@
+import { ServerBandwidth } from '../../bandwidth/presentation/ServerBandwidth'
 import { useSession } from '../../automation/presentation/SessionProvider'
 import { ScheduleStatus } from '../../automation/presentation/ScheduleStatus'
-import { observationSummary, type Forecast, type Schedule } from '../../automation/application/schedule'
+import { observationSummary, type Schedule } from '../../automation/application/schedule'
 import { ReplayChart, secondary } from './ReplayResults'
 import { ServerComparison } from './PredictionActual'
 import { LoadingPanel } from '@/app/PageState'
@@ -8,31 +9,21 @@ import { StatusBadge, Toast } from '@/app/Feedback'
 import { ConfirmDialog, Dialog } from '@/app/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getJson, Remote } from '@/app/Remote'
-import { explainsPrediction, type Explanation } from '@/features/playground/application/explanation'
-import { ExplanationPanel } from '@/features/playground/presentation/ExplanationPanel'
+import { ServerExplanation } from './ServerExplanation'
 import { ScheduleSetup, type SetupProps } from '../../automation/presentation/ScheduleSetup'
 
 const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ')
 const gb = (bytes: number) => (bytes / 1e9).toFixed(6) + ' GB'
 const button = 'form-control cursor-pointer disabled:opacity-50'
 
-function ExplanationView({ id, row }: { id: number; row: Forecast }) {
-  const load = useMemo(() => (signal: AbortSignal) =>
-    getJson<Explanation>(`/automatic/${id}/runs/${row.runId}/explanation`, signal), [id, row.runId])
-  return <Remote key={id+":"+row.runId} load={load} label="explanation">{explanation =>
-    !explanation || !explainsPrediction(explanation,row.predictedBytes-explanation.changeBytes,row.predictedBytes,row.model) ? <p role="alert">Explanation unavailable</p> :
-    <ExplanationPanel result={{ explanation, model: row.model, bytes: row.predictedBytes }} value={gb} />
-  }</Remote>
-}
-
 function Monitor({schedule,back,onBusy,compare=false}:{schedule:number;back?:()=>void;onBusy:(busy:boolean)=>void;compare?:boolean}) {
-  const [comparing,setComparing]=useState(compare)
+  const [view,setView]=useState(compare?'compare':'results')
   const {server}=useSession()
   const {job,phase,notice,clearNotice,stopped,interrupt,refresh,setConfirming}=server
-  const [selected,setSelected]=useState<number>()
+  const [selected,setSelected]=useState<number|'latest'>()
   const confirm=useRef<HTMLDialogElement>(null)
   const locked=phase==='processing'||phase==='sync'
-  const row=job?.rows.find(r=>r.runId===selected)
+  const row=selected==='latest'?job?.rows.at(-1):job?.rows.find(r=>r.runId===selected)
   useEffect(()=>{onBusy(phase==='processing')},[phase,onBusy])
   useEffect(()=>()=>setConfirming(false),[setConfirming])
   useEffect(()=>{if(phase!=='live') confirm.current?.close()},[phase])
@@ -40,6 +31,7 @@ function Monitor({schedule,back,onBusy,compare=false}:{schedule:number;back?:()=
   const sync=<button className="button-primary" onClick={()=>void refresh()}>{phase==='conflict'?'Refresh':phase==='offline'?'Reconnect':phase==='away'?'Return to schedule':'Retry'}</button>
   if(!job) return locked?<LoadingPanel label="Loading schedule…"/>:<div className="panel mt-5">
     <h2 role="alert">{phase==='offline'?'Connection lost':'Schedule unavailable'}</h2>
+    <p role="status">{server.recoveryMessage || notice}</p>
     {sync} {back && <button className={secondary} onClick={back}>All schedules</button>}</div>
   const {observations,missing}=observationSummary(job)
   return <div className="grid grid-cols-1 gap-4">
@@ -47,6 +39,7 @@ function Monitor({schedule,back,onBusy,compare=false}:{schedule:number;back?:()=
     <ConfirmDialog dialog={confirm} title={'Cancel schedule #'+schedule+'?'} keep="Keep schedule"
       description="This stops future runs permanently. Saved predictions will remain available."
       onClose={()=>setConfirming(false)} onConfirm={()=>void refresh('cancel')}/>
+    {server.recoveryMessage && <p role="status">{server.recoveryMessage}</p>}
     <ScheduleStatus phase={phase} snapshot={{
       institution:String(job.id_institution),id:job.id,status:job.status,total:job.hours,elapsed:job.elapsedHours,
       forecasts:job.rows.length,skipped:job.skipped.length,observations,missing,interval:job.interval_seconds,
@@ -70,15 +63,24 @@ function Monitor({schedule,back,onBusy,compare=false}:{schedule:number;back?:()=
       </>}
       {back && phase!=='away' && <button className={secondary} disabled={locked} onClick={back}>All schedules</button>}
       {phase==='live' && <button className={secondary} onClick={()=>void refresh()}>Refresh</button>}
-      {phase==='live' && <button className={secondary} aria-pressed={comparing}
-        onClick={()=>setComparing(!comparing)}>{comparing?'Schedule results':'Prediction vs Actual'}</button>}
+      {phase==='live' && <>
+        {view!=='results' && <button className={secondary} onClick={()=>setView('results')}>Schedule results</button>}
+        {view!=='compare' && <button className={secondary} onClick={()=>setView('compare')}>Prediction vs Actual</button>}
+        {view!=='bandwidth' && <button className={secondary} onClick={()=>setView('bandwidth')}>Dynamic bandwidth</button>}
+      </>}
     </div>
     <p className={phase==='away'?'text-caption text-support mt-14':'text-caption text-support'}>Server schedule　/　All times UTC</p>
-    {phase==='live' && <>
+    {/* Preserve the selected XAI hour through manual steps and refreshes. */}
+    <div className={phase==='live'?'contents':'hidden'}>
       {job.nextObservationAt && <p className="text-support">Final observation pending until {new Date(job.nextObservationAt).toISOString().slice(0,19).replace('T',' ')} UTC</p>}
       {!!job.skipped.length && <details><summary className="cursor-pointer">{job.skipped.length} hours skipped</summary>
         {job.skipped.map(r => <p key={r.hourStart}>{stamp(r.hourStart)} UTC · {r.reason === 'missing_weekly' ? 'Missing weekly lag' : 'Missing previous hour'}</p>)}</details>}
-      {comparing?<ServerComparison job={job}/>:<>
+      {view==='bandwidth'?<ServerBandwidth job={job}/>:view==='compare'?<ServerComparison job={job}/>:<>
+      {!!job.rows.length && <button className={secondary} aria-pressed={selected==='latest'}
+        onClick={()=>setSelected(selected==='latest'?undefined:'latest')}>
+        {selected==='latest'?'Stop following explanations':'Explain latest forecast'}
+      </button>}
+      {row && <ServerExplanation job={job} row={row}/>}
       <ReplayChart history={job.rows} total={job.hours} start={Date.parse(job.start)} paused={job.status==='paused'}
         inspect={i=>setSelected(job.rows[i]!.runId)} />
       {!!job.rows.length && <div className="max-h-64 min-w-0 overflow-auto" tabIndex={0} role="region" aria-label="Schedule results">
@@ -98,9 +100,8 @@ function Monitor({schedule,back,onBusy,compare=false}:{schedule:number;back?:()=
           </tr>)}</tbody>
         </table>
       </div>}
-      {row && <div><p>{stamp(row.hourStart)} UTC · {row.model}</p><ExplanationView id={job.id} row={row} /></div>}
       </>}
-    </>}
+    </div>
   </div>
 }
 
@@ -122,6 +123,7 @@ export function ServerSessionBar() {
       <p role="status" className="text-support">
         {phase==='live' ? job?.status : phase==='sync' ? 'Synchronizing' : phase==='processing' ? 'Updating' :
           (job?'Last known progress · ':'')+phase}
+        {server.recoveryMessage && ' / '+server.recoveryMessage}
         {latest && <> · {stamp(latest.hourStart)} UTC · Forecast {gb(latest.predictedBytes)} · Reserved {latest.reservedMbps.toFixed(4)} Mbps</>}
       </p>
     </div>
