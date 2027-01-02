@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -39,7 +40,8 @@ def forecast(db, root, job, target):
     run_id = db.scalar(insert(m.runs).values(
         schedule_id=job.id, institution_id=inst, target_time=target, mode="automatic", source="inference",
         input_reference={"windowHours": 168, "missingFeatures": pred.missingFeatures, "observedHours24": pred.observedHours24,
-                         "previousBytes": pred.previousBytes, "model": pred.model}
+                         "previousBytes": pred.previousBytes, "model": pred.model,
+                         "modelOutputs": pred.model_dump(include={"xgbBytes", "lstmBytes", "fusionBytes"})}
     ).returning(m.runs.c.id))
     prediction = db.scalar(insert(m.predictions).values(
         run_id=run_id, model_version_id=model_id, predicted_bytes=pred.predictedBytes,
@@ -60,6 +62,9 @@ def tick(db, root, job):
     try:
         with db.begin_nested():
             skipped = forecast(db, root, job, target)
+    except (OperationalError, InterfaceError, PoolTimeout):
+        # Roll back the whole tick. The worker can retry the same due hour after reconnecting.
+        raise
     except Exception as exc:
         log.warning("Automatic schedule %s failed (%s)", job.id, type(exc).__name__)
         message = exc.detail if isinstance(exc, HTTPException) else "Automatic inference unavailable"

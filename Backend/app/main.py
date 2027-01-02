@@ -23,6 +23,33 @@ from app.database import build_engine
 logger = logging.getLogger("cesnet.api")
 
 
+def error_response(request: Request, status: int, message: str, headers=None):
+    body = {"error": message}
+    headers = dict(headers or {})
+    if request.url.path.startswith("/api/v1/automatic"):
+        if message == "Simulation database unavailable":
+            body["error"] = "Schedule database unavailable"
+        if message == "Database not configured":
+            code, recovery = "database_not_configured", "check_configuration"
+        elif status == 409 and request.url.path.endswith("/control"):
+            code, recovery = "schedule_conflict", "refresh"
+        elif status == 409:
+            code, recovery = "request_conflict", "review_settings"
+        elif status == 404 and message == "Unknown automatic schedule":
+            code, recovery = "schedule_not_found", "review_selection"
+        elif status == 404:
+            code, recovery = "not_found", "review_selection"
+        elif status == 422:
+            code, recovery = "invalid_request", "review_settings"
+        elif status == 503:
+            code, recovery = "service_unavailable", "retry_read"
+            headers.setdefault("Retry-After", "2")
+        else:
+            code, recovery = "request_failed", "refresh"
+        body.update(code=code, recovery=recovery)
+    return JSONResponse(body, status_code=status, headers=headers)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -59,11 +86,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @api.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException):
-        return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+        return error_response(request, exc.status_code, exc.detail, exc.headers)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
-        return JSONResponse({"error": "Invalid request"}, status_code=422)
+        return error_response(request, 422, "Invalid request")
 
     @api.middleware("http")
     async def log_request(request: Request, call_next):
@@ -72,7 +99,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response = await call_next(request)
         except Exception:
             logger.exception("Unhandled API error")
-            response = JSONResponse({"error": "Internal server error"}, status_code=500)
+            response = error_response(request, 500, "Internal server error")
+        if request.url.path.startswith("/api/v1/automatic"):
+            response.headers["Cache-Control"] = "no-store"
         logger.info("%s %s %d %.2f ms", request.method, request.url.path,
                     response.status_code, (perf_counter() - start) * 1000)
         return response
@@ -82,5 +111,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=[str(origin).rstrip("/") for origin in settings.cors_origins],
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        expose_headers=["Retry-After"],
     )
     return api

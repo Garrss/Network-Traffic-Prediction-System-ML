@@ -12,7 +12,7 @@ from sqlalchemy import func, insert, select, update
 from app import models as m
 from app.automatic import jobs, tick
 from app.bandwidth import Limit
-from app.bandwidth_api import Options, checked, settings
+from app.bandwidth_api import CapacityUse, Options, capacity_use, checked, settings
 from app.forecasts import read_bundle
 from app.inference_api import Count, Explanation, boundary
 from app.simulation import snapshot
@@ -60,7 +60,23 @@ class Summary(BaseModel):
     error: str | None
 
 
+class AllocationBasis(BaseModel):
+    source: str
+    baseBytes: float
+    marginBytes: float
+    previousBusy: bool
+    fallback: bool
+    block: str
+
+
+class ModelOutputs(BaseModel):
+    xgbBytes: float
+    lstmBytes: float | None
+    fusionBytes: float | None
+
+
 class Result(BaseModel):
+    modelOutputs: ModelOutputs | None = None
     runId: int
     hourStart: datetime
     model: str
@@ -69,6 +85,8 @@ class Result(BaseModel):
     predictedBytes: float
     reservedBytes: float
     reservedMbps: float
+    allocation: AllocationBasis | None = None
+    capacityUse: CapacityUse | None = None
     fallback: bool
     missingFeatures: list[str] | None = None
     observationStatus: Literal["pending", "available", "missing", "cancelled", "unavailable"] = "pending"
@@ -84,6 +102,14 @@ class Comparison(BaseModel):
     wape: float | None = Field(description="Fraction, undefined when total observed traffic is zero")
 
 
+def metrics(errors: list[float], demand: int) -> Comparison:
+    n = len(errors)
+    absolute = fsum(map(abs, errors))
+    return Comparison(evaluatedHours=n, maeBytes=absolute/n if n else None,
+                      rmseBytes=sqrt(fsum(e*e for e in errors)/n) if n else None,
+                      wape=absolute/demand if demand else None)
+
+
 def compare(rows: list[Result]) -> Comparison:
     """Use released observations only, before any bandwidth margin or unit rounding."""
     errors = []
@@ -95,14 +121,86 @@ def compare(rows: list[Result]) -> Comparison:
         row.absoluteErrorBytes = abs(row.errorBytes)
         errors.append(row.errorBytes)
         demand += row.observedBytes
-    n = len(errors)
-    absolute = fsum(map(abs, errors))
-    return Comparison(evaluatedHours=n, maeBytes=absolute/n if n else None,
-                      rmseBytes=sqrt(fsum(e*e for e in errors)/n) if n else None,
-                      wape=absolute/demand if demand else None)
+    return metrics(errors, demand)
+
+
+class ModelScore(Comparison):
+    model: str
+    biasBytes: float
+
+
+class SessionEvaluation(BaseModel):
+    deployed: list[ModelScore]
+    shared: list[ModelScore]
+    sharedHours: int
+    legacyHours: int
+
+
+def evaluate_session(rows: list[Result]) -> SessionEvaluation:
+    """Compare candidates on identical hours, independently of the deployed policy."""
+    deployed = {}
+    shared = {}
+    legacy = shared_hours = 0
+    for row in rows:
+        actual = row.observedBytes
+        if row.observationStatus != "available" or actual is None:
+            continue
+        deployed.setdefault(row.model, []).append((row.predictedBytes, actual))
+        outputs = row.modelOutputs
+        if outputs is None:
+            legacy += 1
+            continue
+        if outputs.lstmBytes is None or outputs.fusionBytes is None or row.fallback:
+            continue
+        shared_hours += 1
+        for name, forecast in (("Previous hour", row.previousBytes), ("XGBoost", outputs.xgbBytes),
+                               ("LSTM ensemble", outputs.lstmBytes), ("Fusion 50/50", outputs.fusionBytes)):
+            shared.setdefault(name, []).append((forecast, actual))
+
+    def scores(groups):
+        result = []
+        for model, pairs in groups.items():
+            errors = [predicted - actual for predicted, actual in pairs]
+            score = metrics(errors, sum(actual for _, actual in pairs))
+            result.append(ModelScore(model=model, biasBytes=fsum(errors)/len(errors), **score.model_dump()))
+        return result
+
+    return SessionEvaluation(deployed=scores(deployed), shared=scores(shared),
+                             sharedHours=shared_hours, legacyHours=legacy)
+
+
+class BandwidthSummary(BaseModel):
+    marginMethod: str
+    marginParameter: float
+    reservedBytes: float
+    evaluatedHours: int
+    congestedHours: int
+    congestion: float | None
+    wasteBytes: float | None
+    shortfallBytes: float | None
+
+
+def bandwidth_summary(rows: list[Result], config: dict) -> BandwidthSummary:
+    """All recommendations count towards reserved volume. Only released hours have outcomes."""
+    uses = []
+    for row in rows:
+        if row.observationStatus == "available" and row.observedBytes is not None:
+            row.capacityUse = capacity_use(row.reservedBytes, row.observedBytes)
+            uses.append(row.capacityUse)
+    n = len(uses)
+    congested = sum(use.congested for use in uses)
+    return BandwidthSummary(
+        marginMethod=config["margin"], marginParameter=config["parameter"],
+        reservedBytes=fsum(row.reservedBytes for row in rows),
+        evaluatedHours=n, congestedHours=congested, congestion=congested/n if n else None,
+        wasteBytes=fsum(use.wasteBytes for use in uses) if n else None,
+        shortfallBytes=fsum(use.shortfallBytes for use in uses) if n else None,
+    )
 
 
 class Detail(Summary):
+    evaluation: SessionEvaluation
+    bandwidth: BandwidthSummary
     skipped: list[dict]
     rows: list[Result]
     observationsReceived: int
@@ -169,11 +267,13 @@ def detail(db, job):
                    observationStatus="pending",
                    predictedBytes=r.predicted_bytes, fallback=r.fallback_reason is not None,
                    reservedBytes=r.reserved_bytes, reservedMbps=r.parameters["reservedMbps"],
-                   **r.input_reference) for r in records]
+                   allocation=AllocationBasis(**r.parameters), **r.input_reference) for r in records]
     deadline = observations(job, rows, db.scalar(select(func.clock_timestamp())),
                             records[-1].created_at) if records else None
     comparison = compare(rows)
+    bandwidth = bandwidth_summary(rows, job.settings["allocation"])
     return Detail(**summary(job).model_dump(), skipped=job.skipped, rows=rows,
+                  evaluation=evaluate_session(rows), bandwidth=bandwidth,
                   observationsReceived=comparison.evaluatedHours, comparison=comparison,
                   nextObservationAt=deadline)
 
@@ -251,15 +351,36 @@ def read(schedule_id: Id, db: Database) -> Detail:
         return detail(db, fetch(db, schedule_id))
 
 
+class RunExplanation(Explanation):
+    scheduleId: int
+    sessionKey: str
+    runId: int
+    id_institution: int
+    hourStart: datetime
+    model: str
+    previousBytes: int
+    predictedBytes: float
+
+
 @router.get("/{schedule_id}/runs/{run_id}/explanation")
-def explanation(schedule_id: Id, run_id: Id, db: Database) -> Explanation:
+def explanation(schedule_id: Id, run_id: Id, db: Database) -> RunExplanation:
+    """Read the saved attribution without rerunning inference or accessing actuals."""
     with transaction(db):
-        data = db.scalar(select(m.explanations.c.details)
-                         .select_from(m.runs.join(m.predictions).join(m.explanations))
-                         .where(m.runs.c.schedule_id == schedule_id, m.runs.c.id == run_id))
-        if data is None:
+        job = fetch(db, schedule_id)
+        row = db.execute(
+            select(m.runs.c.target_time, m.runs.c.input_reference,
+                   m.predictions.c.predicted_bytes, m.explanations.c.details)
+            .select_from(m.runs.join(m.predictions).join(m.explanations))
+            .where(m.runs.c.schedule_id == schedule_id, m.runs.c.id == run_id)
+        ).one_or_none()
+        if row is None:
             raise HTTPException(404, "Unknown automatic prediction")
-        return Explanation(**data)
+        return RunExplanation(
+            scheduleId=job.id, sessionKey=session_key(job), runId=run_id,
+            id_institution=job.institution_id, hourStart=row.target_time.astimezone(timezone.utc),
+            model=row.input_reference["model"], previousBytes=row.input_reference["previousBytes"],
+            predictedBytes=row.predicted_bytes, **row.details,
+        )
 
 
 ALLOWED = {"running": {"pause", "cancel"}, "paused": {"resume", "cancel", "run_now"},

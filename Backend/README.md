@@ -477,3 +477,50 @@ Uji dengan `python -m pytest tests/test_automatic.py -q -p no:cacheprovider` pad
 GET `/api/v1/automatic/{id}` dan POST `/api/v1/automatic/{id}/control` mengembalikan `comparison` dari baris pada revisi yang sama. Hanya baris dengan `observationStatus=available` memiliki `errorBytes` (prediksi dikurangi aktual) dan `absoluteErrorBytes`. Aktual nol sah. Jam yang dilewati atau belum memiliki aktual tidak masuk perhitungan.
 
 `evaluatedHours` menghitung pasangan valid. `maeBytes` dan `rmseBytes` menggunakan byte dan bernilai null jika belum ada pasangan. `wape` adalah jumlah galat absolut dibagi jumlah aktual, misalnya 0.12 berarti 12%. Nilainya null jika total aktual nol. Data aktual berasal dari replay historis CESNET. Tidak ada migrasi tambahan.
+
+## Phase 12.5 Dynamic Explainable AI Integration
+
+GET `/api/v1/automatic/{schedule_id}/runs/{run_id}/explanation` membaca penjelasan tersimpan tanpa menjalankan inferensi ulang atau mengambil trafik aktual. Respons menyertakan `scheduleId`, `sessionKey`, `runId`, `id_institution`, `hourStart` (UTC), `model`, `previousBytes` dan `predictedBytes`. Pasangan jadwal dan run yang tidak ditemukan menghasilkan HTTP 404.
+
+Fusion menggunakan 25 faktor TreeSHAP dan 24 faktor Integrated Gradients. XGBoost fallback menggunakan 25 faktor TreeSHAP. Kontribusi sudah dibobot. Jumlah kontribusi, koreksi referensi, penyesuaian batas nol dan sisa numerik menghasilkan perubahan dari jam sebelumnya. Penjelasan menguraikan prediksi model dan tidak menyatakan penyebab perubahan trafik aktual. Tidak diperlukan migrasi baru.
+
+## Phase 12.6 Dynamic Bandwidth Integration
+
+GET `/api/v1/automatic/{schedule_id}` dan POST `/api/v1/automatic/{schedule_id}/control` mengembalikan keputusan kapasitas yang disimpan saat inferensi. Setiap baris memuat `allocation` (sumber, nilai dasar, margin, blok kalibrasi dan indikator fallback), `reservedBytes` dan `reservedMbps`. Mbps adalah rata-rata satu jam, dihitung dari byte dikali 8 dibagi 3.600.000.000.
+
+Hanya baris dengan observasi tersedia yang memiliki `capacityUse`. Jika aktual melebihi kapasitas, selisih adalah `shortfallBytes` dan `congested` bernilai true. Jika aktual lebih kecil, selisih adalah `wasteBytes`. Kesamaan tidak dihitung sebagai kemacetan. Perhitungan menggunakan angka sebelum pembulatan.
+
+Ringkasan `bandwidth.reservedBytes` mencakup semua rekomendasi. `congestion` berupa proporsi jam macet dari jam yang sudah dievaluasi. Nilai ini, total kekurangan dan total kapasitas tak terpakai bernilai null hingga ada observasi. Parameter margin berasal dari konfigurasi jadwal tersimpan. Tidak perlu migrasi tambahan.
+
+## Phase 12.7 Session Model Evaluation
+
+GET `/api/v1/automatic/{schedule_id}` dan POST `/api/v1/automatic/{schedule_id}/control` mengembalikan `evaluation` bersama `comparison` dari revisi yang sama. Setiap prediksi baru menyimpan `modelOutputs` di JSONB `input_reference` dari hasil inferensi saat itu. Tidak ada migrasi atau penghitungan ulang prediksi lama.
+
+- `comparison` merangkum seluruh prediksi terpilih yang memiliki observasi.
+- `evaluation.deployed` mengelompokkan prediksi terpilih menurut model, termasuk XGBoost Fallback secara terpisah.
+- `evaluation.shared` membandingkan trafik jam sebelumnya, XGBoost, LSTM ensemble dan Fusion 50/50 pada jam identik dengan observasi dan keluaran semua model. `sharedHours` adalah ukuran kelompok ini.
+- `legacyHours` menghitung pasangan yang sudah memiliki observasi tetapi belum menyimpan keluaran tiap model. Jam tersebut tetap masuk dalam deployed.
+
+Galat dihitung sebelum margin alokasi. Bias adalah rata-rata prediksi dikurangi aktual dalam byte. Trafik nol tetap dievaluasi. WAPE bernilai null jika total aktual nol.
+
+## Phase 12.8 Error Handling & Recovery
+
+Endpoint `/api/v1/automatic` menggunakan `Cache-Control: no-store`. Respons kesalahan HTTP mempertahankan `error` serta menyertakan `code` dan `recovery`. Pada gangguan database sementara, 503 menyertakan `Retry-After` dalam detik. Kode `database_not_configured` meminta pemeriksaan konfigurasi. Hanya `schedule_not_found` pada GET detail yang mengonfirmasi jadwal hilang.
+
+Gangguan koneksi SQL dan timeout pool saat inferensi membatalkan transaksi. Jam, revisi dan status sebelumnya tetap berlaku jika transaksi dibatalkan. Worker membaca ulang jadwal yang masih jatuh tempo setelah koneksi pulih. Kegagalan inferensi tetap menggunakan status failed agar jam yang sama dapat dicoba ulang.
+
+Jika hasil POST kontrol tidak diketahui, gunakan GET detail dan periksa status serta revisi terbaru sebelum mengambil keputusan. Jangan mengirim ulang kontrol otomatis. Pada konflik 409, baca ulang detail. Untuk pembuatan jadwal, gunakan request_id yang sama saat mengulangi payload identik.
+
+## Phase 12.9 Final Integration Validation
+
+Dari folder Backend dengan PostgreSQL lokal aktif, profil ML lengkap, data CESNET, dependensi frontend dan Chromium Playwright tersedia, jalankan perintah berikut di PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe validate_local.py
+```
+
+Runner memakai profil local dengan host loopback. Alembic memeriksa skema tanpa menerapkan migrasi. Selanjutnya runner menjalankan pytest, typecheck, unit test, build dengan API relatif, pemeriksaan readiness dan Chromium. Periksa jumlah tes yang dilewati sebelum menyimpulkan cakupan pengujian.
+
+Matriks tes API mencakup 24, 48 dan 72 jam pada kedua target kemacetan untuk institusi 241 mulai 10 Juli 2024 pukul 12 UTC. Setiap langkah menjalankan inferensi aktual melalui run_now. Tes memajukan tenggat observasi terakhir di dalam transaksi uji. Perhitungan pembanding memakai trafik Parquet, termasuk jam nol bila ada. Tes ini menguji seluruh urutan prediksi tanpa menunggu 72 jam nyata.
+
+Untuk pengujian browser, server sementara memakai port loopback dinamis dan worker dinonaktifkan. Permintaan jadwal memakai skema PostgreSQL unik di dalam transaksi yang dibatalkan setelah pengujian. Halaman Model Evaluation dibuka setelah tiga langkah nyata. Respons simulasi digunakan untuk menguji gangguan jaringan, konflik dua tab dan pemulihan. Uji otomatis worker dan restart dijalankan tersendiri oleh pytest.

@@ -40,11 +40,14 @@ class Reservation(Decision):
     limit: Limit
 
 
-class Outcome(Decision):
-    observedBytes: int
+class CapacityUse(BaseModel):
     wasteBytes: FiniteFloat
     shortfallBytes: FiniteFloat
     congested: bool
+
+
+class Outcome(Decision, CapacityUse):
+    observedBytes: int
 
 
 class Replay(BaseModel):
@@ -106,10 +109,14 @@ def allocate(request: Request, payload: Allocation, repo: Repo) -> Reservation:
                            **decision.model_dump())
 
 
+def capacity_use(reserved: float, observed: int) -> CapacityUse:
+    delta = observed - reserved
+    return CapacityUse(wasteBytes=max(-delta, 0.), shortfallBytes=max(delta, 0.), congested=delta > 0)
+
+
 def outcome(decision: Decision, observed: int) -> Outcome:
-    delta = observed - decision.reservedBytes
-    return Outcome(**decision.model_dump(), observedBytes=observed,
-                   wasteBytes=max(-delta, 0.), shortfallBytes=max(delta, 0.), congested=delta > 0)
+    use = capacity_use(decision.reservedBytes, observed)
+    return Outcome(**decision.model_dump(), observedBytes=observed, **use.model_dump())
 
 
 @router.post("/bandwidth/simulate")
