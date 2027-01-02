@@ -5,8 +5,11 @@ import type { Action, ReplayReader, Session } from '../domain/session'
 import { transition } from '../application/session'
 import { historical } from '../infrastructure/historical'
 import { HOUR } from '../../forecast/application/replay'
+import { useServerSession } from './useServerSession'
+import type { ServerRef } from '../application/schedule'
 
-const Context = createContext<{ session: Session | null; dispatch: Dispatch<Action> } | null>(null)
+const Context = createContext<{ session: Session | null; dispatch: Dispatch<Action>
+  server: ReturnType<typeof useServerSession>; follow: (ref:ServerRef)=>void } | null>(null)
 
 export function useSession() {
   const value = useContext(Context)
@@ -15,7 +18,18 @@ export function useSession() {
 }
 
 export function SessionProvider({ children, reader = historical }: { children: ReactNode; reader?: ReplayReader }) {
-  const [session, dispatch] = useReducer(transition, null)
+  const [session, local] = useReducer(transition, null)
+  const server = useServerSession()
+  const {select}=server
+  const follow=useCallback((ref:ServerRef)=>{
+    local({type:'cancel'})
+    local({type:'clear'})
+    select(ref)
+  },[select])
+  const dispatch=useCallback((action:Action)=>{
+    if(action.type==='start') select(null)
+    local(action)
+  },[select])
   const previous = useRef<Session | null>(null)
   const [message,setMessage] = useState('')
   const dismiss = useCallback(()=>setMessage(''),[])
@@ -54,7 +68,7 @@ export function SessionProvider({ children, reader = historical }: { children: R
     if (!demo) void read()
     return () => {window.clearTimeout(timer);controller.abort()}
   }, [session, reader])
-  return <Context.Provider value={{session, dispatch}}>{children}
+  return <Context.Provider value={{session, dispatch, server, follow}}>{children}
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(28rem,calc(100vw-2rem))] pointer-events-none [&_button]:pointer-events-auto [body:has([data-schedule-activity])_&]:hidden [body:has([data-explanation])_&]:hidden [body:has([data-reservation])_&]:hidden [body:has([data-recovery])_&]:hidden [body:has([data-session-metrics])_&]:hidden">
       <Toast duration={2500} message={message} failed={session?.status==='failed'} onDismiss={dismiss}/>
     </div>

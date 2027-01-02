@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/app/DashboardLayout'
 import { Dialog } from '@/app/Dialog'
 import type { Session } from '../../automation/domain/session'
+import type { Detail } from '../../automation/application/schedule'
 import { useSession } from '../../automation/presentation/SessionProvider'
-import { comparison } from '../application/comparison'
+import { comparison, serverComparison } from '../application/comparison'
 import { HOUR } from '../application/replay'
 import { clock, day, mb, panel, secondary, stamp } from './ReplayResults'
 import { Progress } from './ReplayResults'
@@ -12,10 +13,10 @@ import { Progress } from './ReplayResults'
 const value = (n?:number) => n === undefined ? '—' : mb(n)+' MB'
 type Evaluation = ReturnType<typeof comparison>
 
-function TrafficLines({points,total}: {points:Evaluation['points'];total:number}) {
-  const start = points[0]!.time
-  const peak = Math.max(120e6,...points.flatMap(p=>[p.predicted,p.actual ?? 0]))
-  const top = Math.ceil(peak/40e6)*40e6
+function TrafficLines({points,total,start=points[0]!.time}: {points:Evaluation['points'];total:number;start?:number}) {
+  const peak = Math.max(1,...points.flatMap(p=>[p.predicted,p.actual ?? 0]))
+  const step = 10**Math.floor(Math.log10(peak/4))
+  const top = Math.ceil(peak/(4*step))*4*step
   const x = (time:number) => (time-start)/HOUR/Math.max(total-1,1)*100
   const y = (n:number) => 100-100*n/top
   const ticks = Array.from({length:total},(_,i)=>start+i*HOUR)
@@ -24,7 +25,7 @@ function TrafficLines({points,total}: {points:Evaluation['points'];total:number}
     <div className="flex gap-8 my-3 text-control"><span className="text-highlight">● Prediction</span><span>■ Actual</span></div>
     <div className="relative ml-9 mr-2 mt-3 mb-10 min-h-36 md:min-h-48 lg:min-h-58 flex-1 text-label text-support">
       {[0,25,50,75,100].map(p=><div key={p} style={{bottom:p+'%'}} className="absolute border-t border-divider w-full">
-        <span className="absolute right-full mr-2 -translate-y-1/2">{top*p/1e8}</span></div>)}
+        <span className="absolute right-full mr-2 -translate-y-1/2">{Number((top*p/1e8).toPrecision(5))}</span></div>)}
       <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
         <line x1={x(points.at(-1)!.time)} x2={x(points.at(-1)!.time)} y2="100" stroke="#ff894f" opacity=".6" vectorEffect="non-scaling-stroke"/>
         {points.map((p,i)=>{
@@ -45,6 +46,58 @@ function TrafficLines({points,total}: {points:Evaluation['points'];total:number}
           (i===total-1?'':i%Math.ceil(total/8)?' hidden':i%Math.ceil(total/4)?' max-sm:hidden':'')}>{clock(t).slice(0,2)}</span>
         {(!i || clock(t)==='00:00') && <span className={'absolute top-4 whitespace-nowrap '+(i && i>=total-1?'right-0':i?' -translate-x-1/2':'')}>{day(t)}</span>}
       </div>)}
+    </div>
+  </section>
+}
+
+export function ServerComparison({job}:{job:Detail}) {
+  const {points,count,mae,rmse,wape,consistent}=serverComparison(job)
+  const [review,setReview]=useState<number>()
+  const latest=points.at(-1)
+  const current=points.find(p=>p.runId===review)??latest
+  const signed=(n?:number)=>n===undefined?'—':(n>0?'+':'')+value(n)
+  const statuses={pending:'Pending',missing:'Missing',cancelled:'Cancelled',unavailable:'Unavailable',available:'Available'}
+  const observed=(p:typeof points[number])=>p.actual!==undefined?value(p.actual):p.status?statuses[p.status]:'Unconfirmed'
+  if(!consistent) return <p role="alert">The reported errors do not match the schedule. Refresh before comparing.</p>
+  if(!current) return <p role="status">No predictions to compare for this schedule yet.</p>
+  return <section aria-label="Prediction vs Actual" className="grid min-w-0 gap-4 tabular-nums">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-subtitle">Prediction vs Actual</h2>
+      <span className="text-support">Institution {job.id_institution} · Schedule #{job.id} · {job.skipped.length} skipped</span>
+    </div>
+    <dl className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-live="polite">
+      {Object.entries({'Evaluated hours':count+' / '+points.length,MAE:value(mae),RMSE:value(rmse),
+        WAPE:wape===undefined?'—':(100*wape).toFixed(2)+'%'}).map(([label,n])=>
+        <div key={label} className={panel+' p-3'}><dt className="text-support">{label}</dt>
+          <dd className="text-subtitle text-highlight wrap-anywhere">{n}</dd></div>)}
+    </dl>
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[2fr_1fr]">
+      <TrafficLines points={points} start={Date.parse(job.start)} total={job.hours}/>
+      <section className={panel+' grid gap-3 p-4'}>
+        <label className="grid gap-2 text-control">Review forecast
+          <select className="form-control w-full min-w-0" value={review??''}
+            onChange={e=>setReview(e.target.value?Number(e.target.value):undefined)}>
+            <option value="">Follow latest</option>
+            {points.slice().reverse().map(p=><option key={p.runId} value={p.runId}>{stamp(p.time)} UTC</option>)}
+          </select>
+        </label>
+        <p>{stamp(current.time)} UTC · {current.model}</p>
+        <dl className="grid gap-2">{Object.entries({Prediction:value(current.predicted),Actual:observed(current),
+          'Signed error':signed(current.error),'Absolute error':value(current.error===undefined?undefined:Math.abs(current.error))})
+          .map(([label,n])=><div key={label} className="flex flex-wrap justify-between gap-1"><dt>{label}</dt><dd className="font-bold">{n}</dd></div>)}</dl>
+      </section>
+    </div>
+    <p className="text-caption text-support">Error = prediction − actual. Only released pairs are evaluated. WAPE requires positive total observed traffic. Reviewing an hour keeps the schedule running.</p>
+    <div role="region" aria-label="Hourly comparisons" tabIndex={0} className="max-h-64 overflow-auto">
+      <table className="w-full whitespace-nowrap text-right text-caption">
+        <thead className="sticky top-0 bg-panel"><tr>{['Hour UTC','Model','Prediction','Actual','Signed error','Absolute error'].map(h=>
+          <th key={h} className="p-2 first:text-left">{h}</th>)}</tr></thead>
+        <tbody>{points.slice().reverse().map(p=><tr key={p.runId} className="border-t border-divider">
+          <th scope="row" className="p-2 text-left">{stamp(p.time)}</th><td>{p.model}</td>
+          <td>{value(p.predicted)}</td><td>{observed(p)}</td><td>{signed(p.error)}</td>
+          <td className="p-2">{value(p.error===undefined?undefined:Math.abs(p.error))}</td>
+        </tr>)}</tbody>
+      </table>
     </div>
   </section>
 }

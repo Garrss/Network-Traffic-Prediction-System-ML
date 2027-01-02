@@ -315,8 +315,7 @@ interface InferenceProps {
 function Inference({ initialChoice,onView, actual, input, csv, filename, unit, simulateFailure, onReplace, onEdit, onScenario, onRemove }: InferenceProps) {
   const {session}=useSession()
   const source = csv ? 'csv' : 'historical'
-  // Both the historical API and CSV inference require the weekly observation.
-  const check = validate(input)
+  const check = validate(input, source)
   const initialRun: Run = simulateFailure
     ? { status: 'failed', choice: 'Auto', message: 'Simulated failure. Your selection is saved. Retry to run inference.' }
     : { status: 'ready', choice: initialChoice }

@@ -1,5 +1,8 @@
-export interface Schedule {
+export interface ServerRef {
   id:number
+  sessionKey:string
+}
+export interface Schedule extends ServerRef {
   id_institution:number
   revision:number
   status:string
@@ -18,12 +21,18 @@ export interface Forecast {
   model:'Fusion 50/50'|'XGBoost'|'XGBoost Fallback'
   hourStart:string
   predictedBytes:number
+  reservedBytes:number
   reservedMbps:number
   observedHours24:number
   observedBytes?:number|null
+  errorBytes?:number|null
+  absoluteErrorBytes?:number|null
+  observationStatus?:'pending'|'available'|'missing'|'cancelled'|'unavailable'
 }
 export interface Detail extends Schedule {
+  comparison?:{evaluatedHours:number;maeBytes:number|null;rmseBytes:number|null;wape:number|null}
   observationsReceived?:number
+  nextObservationAt?:string|null
   rows:Forecast[]
   skipped:{hourStart:string;reason:string}[]
 }
@@ -35,6 +44,7 @@ export function validSchedule(job:Detail,id:number) {
     !Array.isArray(job.rows) || !Array.isArray(job.skipped) ||
     !['running','paused','pending','waiting','waiting_for_data','processing','completed','cancelled','failed'].includes(job.status) ||
     (job.nextRunAt && !Number.isFinite(Date.parse(job.nextRunAt))) ||
+    (job.nextObservationAt!=null && !Number.isFinite(Date.parse(job.nextObservationAt))) ||
     (job.nextTarget && !Number.isFinite(Date.parse(job.nextTarget)))) return false
   const runs=new Set<number>()
   const hours=new Set<number>()
@@ -44,6 +54,11 @@ export function validSchedule(job:Detail,id:number) {
       !Number.isFinite(r.predictedBytes) || !Number.isFinite(r.reservedMbps)) return false
     runs.add(r.runId)
     hours.add(time)
+    if(r.observedBytes!=null && (!Number.isFinite(r.observedBytes) || r.observedBytes<0)) return false
+    if(r.observationStatus!==undefined && (
+      !['pending','available','missing','cancelled','unavailable'].includes(r.observationStatus) ||
+      (r.observationStatus==='available') !== (r.observedBytes!=null)
+    )) return false
   }
   for(const r of job.skipped) {
     const time=Date.parse(r.hourStart)
@@ -53,7 +68,31 @@ export function validSchedule(job:Detail,id:number) {
   return true
 }
 
+export function acceptsSnapshot(next:Detail, ref:ServerRef, prior?:Detail) {
+  if(!validSchedule(next,ref.id) || !ref.sessionKey || next.sessionKey!==ref.sessionKey ||
+    !Number.isSafeInteger(next.id_institution) || next.revision<0 ||
+    next.rows.length+next.skipped.length!==next.elapsedHours) return false
+  const start=Date.parse(next.start)
+  for(const row of [...next.rows,...next.skipped]) {
+    const hour=(Date.parse(row.hourStart)-start)/3600000
+    if(!Number.isInteger(hour) || hour<0 || hour>=next.elapsedHours) return false
+  }
+  if(!prior) return true
+  return prior.sessionKey===next.sessionKey && prior.id===next.id &&
+    prior.id_institution===next.id_institution && prior.start===next.start &&
+    prior.revision<=next.revision && prior.elapsedHours<=next.elapsedHours &&
+    prior.rows.every(r=>next.rows.some(item=>item.runId===r.runId && item.hourStart===r.hourStart &&
+      item.predictedBytes===r.predictedBytes && (r.observedBytes==null || item.observedBytes===r.observedBytes ||
+        item.observationStatus==='unavailable')))
+}
+
 export function observationSummary(job:Detail) {
+  if(job.rows.every(r=>r.observationStatus!==undefined)) {
+    return {
+      observations:job.rows.filter(r=>r.observationStatus==='available').length,
+      missing:job.rows.filter(r=>r.observationStatus==='missing').length,
+    }
+  }
   // A generated prediction is not an observation. Only count closed targets.
   const latest=job.rows.reduce((time,row)=>Math.max(time,Date.parse(row.hourStart)),0)
   const cutoff=job.status==='completed'?Infinity:latest

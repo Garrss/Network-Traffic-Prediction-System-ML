@@ -8,6 +8,7 @@ import type { Mode, Population, Report } from '@/features/bandwidth/domain/scena
 import { DashboardLayout } from './DashboardLayout'
 import { resolvePage } from './navigation'
 import { DynamicForecast } from '@/features/forecast/presentation/DynamicForecast'
+import { ServerSessionBar } from '@/features/forecast/presentation/AutomaticDialog'
 import { ForecastPage } from '@/features/forecast/presentation/ForecastPage'
 import { EvaluationPage } from '@/features/evaluation/presentation/EvaluationPage'
 import { getJson, useRemote } from './Remote'
@@ -38,6 +39,7 @@ export function App() {
         {!!session?.history.length && <a className="button-secondary" href="#traffic-forecast?reservation">Bandwidth reservation</a>}
       </div>
     )} headerAction={page.id !== 'prediction-playground' && <div className={simulation?'max-md:w-full':undefined} ref={setHeaderSlot} />}>
+      <ServerSessionBar/>
       <PageBoundary key={hash} title={page.title}>
         {hash==='#traffic-forecast?reservation' && session?.history.length ? (
           <DynamicReservation session={session}/>

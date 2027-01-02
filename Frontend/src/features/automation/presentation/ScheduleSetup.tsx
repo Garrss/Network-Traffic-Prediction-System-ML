@@ -41,7 +41,7 @@ function Choices({title, labels, value, select, disabled}: {
 export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBusy}: SetupProps & {
   monitor: (id: number) => void; onBusy: (busy: boolean) => void
 }) {
-  const {dispatch} = useSession()
+  const {dispatch,follow} = useSession()
   const [institution, setInstitution] = useState(id)
   const [duration, setDuration] = useState(target + 23 * HOUR <= last ? 1 : 0)
   const [speed, setSpeed] = useState(0)
@@ -51,6 +51,7 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
   const [error, setError] = useState('')
   const [created, setCreated] = useState<number>()
   const request = useRef<AbortController | null>(null)
+  const submission = useRef<{body:string;id:string} | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const hours = durations[duration]!
   const interval = seconds[speed]!
@@ -82,21 +83,26 @@ export function ScheduleSetup({id, target, last, saved, catalogue, monitor, onBu
           institution, target, intervalMs:interval*1000, hours, paused:!auto, now:Date.now()})
         return
       }
+      const payload = {id_institution:Number(institution), start:new Date(target).toISOString(),
+        hours, interval_seconds:interval, limit:policy === 0 ? .05 : .01, auto_start:auto}
+      const body = JSON.stringify(payload)
+      if (submission.current?.body !== body) submission.current = {body,id:crypto.randomUUID()}
       const response = await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + '/automatic', {
         method:'POST', headers:{'Content-Type':'application/json'}, signal,
-        body:JSON.stringify({id_institution:Number(institution), start:new Date(target).toISOString(),
-          hours, interval_seconds:interval, limit:policy === 0 ? .05 : .01, auto_start:auto}),
+        body:JSON.stringify({...payload,request_id:submission.current.id}),
       })
       const data = await response.json().catch(() => null)
-      if (!response.ok || !Number.isSafeInteger(data?.id) || data.id <= 0)
+      if (!response.ok || !Number.isSafeInteger(data?.id) || data.id <= 0 || !data.sessionKey)
         throw Error(data?.error || 'Service unavailable. Settings retained.')
       if (!signal.aborted) {
+        submission.current=null
+        follow(data)
         setCreated(data.id)
         setState('done')
       }
     } catch (err) {
       if (controller.signal.aborted) return
-      setError(signal.aborted || err instanceof TypeError ? 'Connection lost. Check saved schedules before retrying.'
+      setError(signal.aborted || err instanceof TypeError ? 'Connection lost. Retry here to check the same request.'
         : err instanceof Error ? err.message : 'Service unavailable. Settings retained.')
       setState('error')
     } finally {

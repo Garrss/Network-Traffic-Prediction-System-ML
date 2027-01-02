@@ -70,6 +70,22 @@ Domain tidak mengimpor React atau kode jaringan. Application bergantung pada dom
 
 Jalankan `npm test` untuk pengujian unit, `npm run typecheck` untuk pemeriksaan tipe, dan `npm run build` untuk menghasilkan folder `dist`. Gunakan `npm run preview` untuk memeriksa hasil build.
 
+## Phase 12.2 — Unified Server Session
+
+Pilih Automatic prediction lalu buat jadwal server atau buka Saved schedules. Setelah dialog ditutup, bilah Server schedule menampilkan institusi, progres, prediksi dan reservasi terbaru. Pilih View server schedule dari halaman lain untuk melihat hasil, penjelasan dan kontrol yang sama. Stop following melepas jadwal dari tab tanpa membatalkan pekerjaan di server.
+
+SessionProvider memiliki satu pemantau per tab. Hanya ID jadwal dan sessionKey disimpan dalam sessionStorage untuk alamat API terkait. Saat halaman dimuat ulang, detail dibaca dari FastAPI. CSV dan riwayat prediksi tidak disimpan dalam penyimpanan sesi. Memulai replay lokal menghentikan pemantauan server di tab ini. Jadwal server tetap berjalan sesuai statusnya.
+
+HTTP 404 menghapus referensi yang sudah tidak tersedia. Saat 503 atau koneksi terputus, gunakan Retry atau Reconnect di monitor. Jika identitas database berubah, pilih kembali jadwal. Panel laporan penelitian dan replay historis tetap terpisah dari hasil server.
+
+## Phase 12.3 — Automatic Prediction Lifecycle
+
+Retry pada form yang sama memakai kembali request_id selama parameter tidak berubah. Mengganti parameter, menutup form atau memuat ulang halaman dapat menghasilkan ID baru. Jika koneksi terputus dan form sudah ditutup, periksa Saved schedules sebelum membuat jadwal lagi.
+
+Dua tab pada origin yang sama dapat membuka jadwal yang sama dari Saved schedules. BroadcastChannel mengirim nomor revisi setelah kontrol. Setiap tab mengambil detail terbaru dari FastAPI. Tab yang kembali terlihat melakukan sinkronisasi ulang. Jika sinyal antartab tidak tersedia, jadwal paused dan failed diperiksa setiap 30 detik selama monitor aktif. Jika server membalas 409, aplikasi membaca ulang detail tanpa mengirim ulang tindakan.
+
+Gunakan Run one hour atau Retry once untuk satu langkah. Resume mengaktifkan worker. Stop following hanya melepas monitor tab. Cancel schedule menghentikan jadwal server untuk semua tab. Jalankan npm run test:e2e sesuai panduan pengujian dengan FastAPI pada port 8041. Uji dua tab menggunakan respons jadwal simulasi agar tidak membuat jadwal pengguna.
+
 ## Prediction Playground
 
 Buka `#prediction-playground`. Historical Data memuat institusi 8, 128 dan 241 dari periode uji. Tautan Open in Playground dari Traffic Forecast menambahkan institusi yang dipilih ke daftar ini. Untuk institusi tambahan, aplikasi mengambil riwayat dari API dan memisahkan observasi target dari input 168 jam. Target dipilih dalam UTC. Aplikasi juga menampilkan waktu Europe/Prague. Nilai aktual disembunyikan di antarmuka sampai pengguna memilih Reveal observed traffic.
@@ -95,3 +111,9 @@ Grafik menampilkan volume reservasi, trafik aktual dan prediksi dalam GB. Arahka
 Buka Traffic Forecast, pilih institusi dan jam target, lalu klik Automatic prediction. Waktu awal di dialog ditampilkan dalam UTC. Pilih durasi 1 jam, 1D, 2D atau 3D sesuai sisa waktu pada dataset. Pilih interval 1 jam, 1 menit atau 5 detik untuk demo. Start immediately menjalankan jam pertama segera setelah jadwal dibuat. Hapus centang untuk memulai dalam keadaan paused.
 
 Daftar Saved schedules dapat dibuka kembali meskipun browser sudah ditutup. Klik Refresh untuk melihat progres terbaru atau Explain untuk membaca penjelasan XAI dari satu hasil. Next CESNET hour adalah jam historis yang akan diprediksi. Next scheduled run menampilkan waktu nyata di zona waktu komputer. Worker berjalan di FastAPI dan memerlukan migrasi 0002 serta profil ML. Lihat [panduan backend](../Backend/README.md).
+
+## Phase 12.4 Prediction vs Actual
+
+Buka Saved schedules dan pilih jadwal, lalu klik Prediction vs Actual. Tombol ini juga tersedia pada bilah sesi server yang terhubung. Grafik dan tabel mengikuti pembaruan jadwal yang sama. Pilih Review forecast untuk memeriksa jam tertentu atau Follow latest untuk mengikuti hasil terbaru. Pilihan ini tidak mengubah status jadwal.
+
+Waktu menggunakan UTC dan 1 MB setara dengan 1.000.000 byte. Galat positif berarti prediksi terlalu tinggi. MAE, RMSE dan WAPE dihitung dari semua pasangan yang sudah tersedia sebelum pembulatan. WAPE ditampilkan sebagai persentase jika total aktual positif. Pending menandai jam yang belum dirilis, termasuk jam terakhir setelah prediksi selesai. Missing berarti observasi tidak ada dalam dataset, Unavailable berarti data gagal dibaca dan Cancelled berarti jam dibatalkan.
